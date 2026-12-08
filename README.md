@@ -10,7 +10,8 @@ target selection and A* searches exactly as the C++ test bot performs them
 
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
-  its depth.
+  its depth. The target cell shows the boxes in its range (as the bot counts them) as
+  small crates laid out like dice pips, under the depth numbers and players.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
@@ -27,7 +28,7 @@ target selection and A* searches exactly as the C++ test bot performs them
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the HTML
     controls, menu and tooltip).
 * Hovering a cell shows its row / column index, depth, heuristic (Manhattan distance
-  to the target) and A* flags (frontier, visited, on path, target), plus the bomb
+  to the target), boxes in range (empty cells) and A* flags (frontier, visited, on path, target), plus the bomb
   (timer, range) and player (bombs left, range) on it. A left click hides
   the tooltip, the next click shows it again. For frontier and visited cells the
   Manhattan path from the cell to the target is drawn as a red line.

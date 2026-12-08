@@ -186,6 +186,22 @@
         return snapshot(true);
     }
 
+    /** Boxes a bomb placed on (r, c) would hit, counted like main() does (one per direction). */
+    function countBoxesInRange(chars, r, c, playerRange) {
+        let boxesInRange = 0;
+        for (const [dr, dc] of DIR_CHANGE) {
+            let rr = r, cc = c;
+            for (let i = 0; i < playerRange - 1; ++i) {
+                rr += dr; cc += dc;
+                if (!isValid(rr, cc)) break;
+                const ch = chars[rr][cc];
+                if (isBox(ch)) { ++boxesInRange; break; }
+                else if (ch === WALL) break;
+            }
+        }
+        return boxesInRange;
+    }
+
     /**
      * Replays the target-selection loop of main(). Returns every aStar() call the bot
      * makes during the turn, together with the "Best Target" values after each call.
@@ -201,17 +217,7 @@
         for (let r = 0; r < HEIGHT; ++r) {
             for (let c = 0; c < WIDTH; ++c) {
                 if (chars[r][c] !== EMPTY) continue;
-                let boxesInRange = 0;
-                for (const [dr, dc] of DIR_CHANGE) {
-                    let rr = r, cc = c;
-                    for (let i = 0; i < playerRange - 1; ++i) {
-                        rr += dr; cc += dc;
-                        if (!isValid(rr, cc)) break;
-                        const ch = chars[rr][cc];
-                        if (isBox(ch)) { ++boxesInRange; break; }
-                        else if (ch === WALL) break;
-                    }
-                }
+                const boxesInRange = countBoxesInRange(chars, r, c, playerRange);
 
                 if (boxesInRange >= best.boxes) {
                     const target = { row: r, col: c };
@@ -238,7 +244,7 @@
 
     const api = {
         HEIGHT, WIDTH, FLAG_NONE, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH,
-        buildTurn, aStar, analyzeTurn, PriorityQueue,
+        buildTurn, aStar, analyzeTurn, countBoxesInRange, PriorityQueue,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HSCore = api;

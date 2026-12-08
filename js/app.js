@@ -202,7 +202,26 @@
         ctx.drawImage(img, cellX(col) + 12, cellY(row) + 12);
     }
 
-    function drawBoard(turn, info, snapshot, target) {
+    // Boxes in range of the target cell, as small crates laid out like dice pips
+    const DICE = {
+        1: [[0, 0]],
+        2: [[-1, -1], [1, 1]],
+        3: [[-1, -1], [0, 0], [1, 1]],
+        4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+    };
+
+    function drawTargetBoxes(target, count) {
+        const layout = DICE[Math.min(count, 4)];
+        if (!layout) return;
+        const size = count === 1 ? 46 : 34;
+        const offset = 22;
+        const cx = cellX(target.col) + CELL / 2, cy = cellY(target.row) + CELL / 2;
+        for (const [dx, dy] of layout) {
+            ctx.drawImage(images.Box, cx + dx * offset - size / 2, cy + dy * offset - size / 2, size, size);
+        }
+    }
+
+    function drawBoard(turn, info, snapshot, target, targetBoxes) {
         // Referee background (the board part) and the information panel on the left
         ctx.drawImage(images.background, PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080,
             PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080);
@@ -256,6 +275,7 @@
         if (target) {
             ctx.fillStyle = TARGET_COLOR;
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
+            drawTargetBoxes(target, targetBoxes);
         }
 
         // Depth of every cell the search has reached (frontier, visited, path)
@@ -396,7 +416,7 @@
         view.snapshot = snapshot;
         view.target = run ? run.target : null;
 
-        drawBoard(turn, info, snapshot, view.target);
+        drawBoard(turn, info, snapshot, view.target, run ? run.boxesInRange : 0);
         drawBestTarget(best);
         if (hover && view.target && snapshot) {
             const i = hover.row * WIDTH + hover.col;
@@ -646,6 +666,13 @@
     const ICON_CROSS = '<svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" ' +
         'stroke="#ff4d4d" stroke-width="3.5" stroke-linecap="round"/></svg>';
 
+    // Same count the bot uses to rank targets; only empty cells are candidates
+    function boxesInRange(row, col) {
+        const info = turnInfo(state.turn);
+        if (!info.player || info.chars[row][col] !== '.') return '–';
+        return HSCore.countBoxesInRange(info.chars, row, col, info.playerRange);
+    }
+
     function updateTooltip() {
         if (!hover || !tooltipEnabled) {
             tooltip.hidden = true;
@@ -663,6 +690,7 @@
             ['Col Idx', col],
             ['Depth', depth >= 0 ? depth : '–'],
             ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
+            ['Boxes in range', boxesInRange(row, col)],
             ['Frontier', yes(snap && snap.inFrontier[i])],
             ['Visited', yes(snap && snap.visited[i])],
             ['On path', yes(snap && snap.onPath[i])],
