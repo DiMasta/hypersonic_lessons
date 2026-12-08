@@ -26,7 +26,7 @@
 
     const images = {};
     let replay = null;
-    let replayId = null;   // id of a bundled replay, null for one opened from a file
+    let replayId = null;   // id of a bundled replay, null for one downloaded from CodinGame
     let myId = 0;          // the player whose bot logic is visualized
     const turnCache = new Map();
     const state = { turn: 0, run: 0, iter: 0 };
@@ -61,8 +61,6 @@
         readHash();
         bindControls();
         render();
-        setupBookmarklet();
-        if (params.has('receive')) receiveFromCodinGame();
     }
 
     async function fetchJson(url) {
@@ -325,7 +323,10 @@
 
         drawBoard(turn, info, snapshot, view.target);
         drawBestTarget(best);
-        if (hover && view.target) drawManhattanLine(hover, view.target);
+        if (hover && view.target && snapshot) {
+            const i = hover.row * WIDTH + hover.col;
+            if (snapshot.inFrontier[i] || snapshot.visited[i]) drawManhattanLine(hover, view.target);
+        }
         updateControls();
         updateTooltip();
         writeHash();
@@ -485,6 +486,12 @@
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
+        // left click hides the tooltip, the next one shows it again
+        canvas.addEventListener('click', (e) => {
+            if (e.button !== 0) return;
+            tooltipEnabled = !tooltipEnabled;
+            updateTooltip();
+        });
 
         $('turn-slider').addEventListener('input', (e) => {
             stop();
@@ -549,7 +556,6 @@
             hashTimer = null;
             const params = new URLSearchParams(location.search);
             if (replayId) params.set('replay', replayId); else params.delete('replay');
-            params.delete('receive');
             if (myId) params.set('player', String(myId)); else params.delete('player');
             const search = params.toString();
             history.replaceState(null, '', `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
@@ -558,6 +564,7 @@
 
     // ---------------------------------------------------------------- cell tooltip
     let hover = null;
+    let tooltipEnabled = true;
     const tooltip = $('tooltip');
     const ICON_TICK = '<svg class="icon" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" ' +
         'stroke="#3ddc5f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -565,7 +572,7 @@
         'stroke="#ff4d4d" stroke-width="3.5" stroke-linecap="round"/></svg>';
 
     function updateTooltip() {
-        if (!hover) {
+        if (!hover || !tooltipEnabled) {
             tooltip.hidden = true;
             return;
         }
@@ -661,7 +668,6 @@
             setStatus('Loading…');
             try {
                 setReplay(await fetchJson(`data/${id}.json`), id, 0);
-                $('replay-file').value = '';
                 setStatus(`Loaded replay ${id}`);
                 render();
             } catch (err) {
@@ -669,36 +675,10 @@
             }
         });
 
-        $('replay-file').addEventListener('change', async (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            stop();
-            setStatus('Loading…');
-            try {
-                const data = HSReplay.toReplayData(JSON.parse(await file.text()));
-                setReplay(data, null, 0);
-                const select = $('replay-select');
-                if (![...select.options].some((o) => o.value === '')) {
-                    select.insertAdjacentHTML('afterbegin', '<option value="" disabled></option>');
-                }
-                select.options[0].textContent = `${file.name} (${data.gameId})`;
-                select.value = '';
-                setStatus(`Loaded ${file.name}: ${data.turns.length} turns`);
-                render();
-            } catch (err) {
-                setStatus(`Could not read ${file.name}: ${err.message}`, true);
-            }
-        });
-
         $('replay-link-load').addEventListener('click', () => loadFromLink($('replay-link').value));
         $('replay-link').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') loadFromLink(e.target.value);
         });
-        $('bookmarklet').addEventListener('click', (e) => {
-            e.preventDefault();
-            setStatus('Drag the bookmarklet to your bookmarks bar, then click it on a CodinGame replay page.');
-        });
-
         $('player-select').addEventListener('change', (e) => {
             stop();
             myId = Number(e.target.value);
@@ -711,19 +691,21 @@
     }
 
     // ---------------------------------------------------------------- CodinGame links
-    const CODINGAME = 'https://www.codingame.com';
 
     function parseGameId(text) {
         const m = /replay\/(\d+)/.exec(text) || /^\s*(\d+)\s*$/.exec(text);
         return m ? m[1] : null;
     }
 
-    function showBlocked(id) {
+    const HELPER = 'http://localhost:8765';
+
+    function showHelperNeeded(id) {
         const status = $('replay-status');
         status.classList.add('error');
-        status.innerHTML = `Replay ${id} is not bundled and CodinGame does not let other sites ` +
-            `download replays. <a href="${CODINGAME}/replay/${id}" target="_blank" rel="noopener">Open it on ` +
-            'CodinGame</a> and click the <b>Hypersonic A*</b> bookmarklet there.';
+        status.innerHTML = `Replay ${id} is not bundled and the replay helper is not running. ` +
+            'CodinGame does not let websites download replays, so start the helper on this machine: ' +
+            '<a href="tools/replay_helper.py" download>download replay_helper.py</a> and run ' +
+            '<code>python3 replay_helper.py</code>, then load the link again.';
     }
 
     async function loadFromLink(text) {
@@ -740,66 +722,43 @@
             data = await fetchJson(`data/${id}.json`);
             bundled = true;
         } catch (err) {
-            // Not bundled: CodinGame normally refuses cross-site requests, but try anyway.
+            // Not bundled: ask the local replay helper (tools/replay_helper.py) to download it.
+            setStatus(`Downloading replay ${id} through the replay helper…`);
+            let response;
             try {
-                const response = await fetch(`${CODINGAME}/services/gameResultRemoteService/findByGameId`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify([Number(id), null]),
-                });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                data = HSReplay.toReplayData(await response.json());
+                response = await fetch(`${HELPER}/replay/${id}`);
             } catch (err2) {
-                showBlocked(id);
+                showHelperNeeded(id);    // helper not running (or not reachable)
+                return;
+            }
+            try {
+                const json = await response.json();
+                if (!response.ok) throw new Error(json.error || `HTTP ${response.status}`);
+                data = HSReplay.toReplayData(json);
+            } catch (err2) {
+                setStatus(`Could not load replay ${id}: ${err2.message}`, true);
                 return;
             }
         }
         setReplay(data, bundled ? id : null, 0);
         if (bundled) $('replay-select').value = id;
+        else markLinkReplay(id);
         setStatus(`Loaded replay ${id}: ${data.turns.length} turns`);
         render();
     }
 
-    // The bookmarklet runs on a CodinGame replay page (same origin as its API), downloads
-    // the replay there and hands it to this page, opened with ?receive, via postMessage.
-    function setupBookmarklet() {
-        const page = location.origin + location.pathname;
-        const code = `(function(){
-            if(location.hostname!=='www.codingame.com'){alert('Open a CodinGame replay page first.');return;}
-            var m=location.href.match(/replay\\/(\\d+)/);
-            var id=m?m[1]:prompt('CodinGame game id');
-            if(!id)return;
-            var w=window.open(${JSON.stringify(page + '?receive=1')},'_blank');
-            var data=null,ready=false;
-            function send(){if(data&&ready){w.postMessage({type:'hs-replay',replay:data},${JSON.stringify(location.origin)});removeEventListener('message',onMsg);}}
-            function onMsg(e){if(e.source===w&&e.data==='hs-ready'){ready=true;send();}}
-            addEventListener('message',onMsg);
-            fetch('/services/gameResultRemoteService/findByGameId',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([Number(id),null])})
-                .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-                .then(function(d){data=d;send();})
-                .catch(function(err){alert('Could not download the replay: '+err.message);});
-        })();`.replace(/\n\s*/g, '');
-        $('bookmarklet').href = `javascript:${encodeURIComponent(code)}`;
-    }
-
-    function receiveFromCodinGame() {
-        if (!window.opener) return;
-        toggleMenu(true);
-        setStatus('Waiting for the replay from CodinGame…');
-        const timer = setInterval(() => window.opener && window.opener.postMessage('hs-ready', CODINGAME), 300);
-        setTimeout(() => clearInterval(timer), 60000);
-        window.addEventListener('message', (e) => {
-            if (e.origin !== CODINGAME || !e.data || e.data.type !== 'hs-replay') return;
-            clearInterval(timer);
-            try {
-                const data = HSReplay.toReplayData(e.data.replay);
-                setReplay(data, null, 0);
-                setStatus(`Loaded replay ${data.gameId} from CodinGame: ${data.turns.length} turns`);
-                render();
-            } catch (err) {
-                setStatus(`Could not read the replay: ${err.message}`, true);
-            }
-        });
+    // Lists a replay downloaded through the helper (not bundled) in the replay list
+    function markLinkReplay(id) {
+        const select = $('replay-select');
+        let option = select.querySelector('option[value=""]');
+        if (!option) {
+            option = document.createElement('option');
+            option.value = '';
+            option.disabled = true;
+            select.insertBefore(option, select.firstChild);
+        }
+        option.textContent = `${replay.names.join(' vs ')} (${id})`;
+        select.value = '';
     }
 
     init();

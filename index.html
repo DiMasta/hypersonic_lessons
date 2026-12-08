@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=6">
+    <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
     <div id="stage">
@@ -24,12 +24,8 @@
                     <button id="replay-link-load" class="small">Load</button>
                 </div>
                 <div class="field">
-                    <label for="replay-select">Bundled</label>
+                    <label for="replay-select">Replay</label>
                     <select id="replay-select"></select>
-                </div>
-                <div class="field">
-                    <label for="replay-file">From file</label>
-                    <input type="file" id="replay-file" accept=".json,application/json">
                 </div>
                 <div class="field">
                     <label for="player-select">My player</label>
@@ -37,8 +33,9 @@
                 </div>
                 <div class="hint" id="replay-status"></div>
                 <div class="hint">
-                    Bookmarklet: drag <a id="bookmarklet" class="bookmarklet" href="#">Hypersonic A*</a> to your
-                    bookmarks bar, then click it on any CodinGame replay page to open that replay here.
+                    Replays that are not bundled are downloaded through the replay helper running on
+                    this machine: <a href="tools/replay_helper.py" download>replay_helper.py</a>
+                    (<code>python3 replay_helper.py</code>).
                 </div>
             </section>
             <section>
@@ -84,8 +81,8 @@
             </div>
         </div>
     </div>
-    <script src="js/core.js?v=6"></script>
-    <script src="js/replay.js?v=6"></script>
-    <script src="js/app.js?v=6"></script>
+    <script src="js/core.js?v=8"></script>
+    <script src="js/replay.js?v=8"></script>
+    <script src="js/app.js?v=8"></script>
 </body>
 </html>

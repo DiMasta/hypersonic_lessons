@@ -241,8 +241,7 @@ html, body {
 }
 
 #menu select,
-#menu input[type="text"],
-#menu input[type="file"] {
+#menu input[type="text"] {
     flex: 1;
     min-width: 0;
     height: 44px;
@@ -251,21 +250,6 @@ html, body {
     color: #fff;
     background: #1f252f;
     border: 2px solid #fff;
-}
-
-#menu input[type="file"] {
-    height: auto;
-    padding: 6px;
-}
-
-#menu input[type="file"]::file-selector-button {
-    margin-right: 12px;
-    font-family: inherit;
-    font-size: 20px;
-    color: #fff;
-    background: transparent;
-    border: 2px solid #fff;
-    cursor: pointer;
 }
 
 #menu .speed-value {
@@ -324,15 +308,6 @@ html, body {
     color: #8fc4ff;
 }
 
-#menu a.bookmarklet {
-    display: inline-block;
-    padding: 2px 10px;
-    color: #fff;
-    text-decoration: none;
-    border: 2px dashed #8fc4ff;
-    cursor: grab;
-}
-
 #tooltip .icon {
     width: 26px;
     height: 26px;
@@ -341,4 +316,10 @@ html, body {
 
 #tooltip div {
     align-items: center;
+}
+
+#menu code {
+    font-size: 17px;
+    padding: 1px 5px;
+    background: rgba(0, 0, 0, 0.3);
 }
