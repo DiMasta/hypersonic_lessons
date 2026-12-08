@@ -26,7 +26,7 @@
 
     const images = {};
     let replay = null;
-    let replayId = null;   // id of a bundled replay, null for one downloaded from CodinGame
+    let replayId = null;   // CodinGame game id of the loaded replay
     let myId = 0;          // the player whose bot logic is visualized
     const turnCache = new Map();
     const state = { turn: 0, run: 0, iter: 0 };
@@ -50,17 +50,31 @@
         const id = params.get('replay') || DEFAULT_REPLAY;
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
             'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
-        const [data, index] = await Promise.all([
-            fetchJson(`data/${id}.json`),
+        const [index] = await Promise.all([
             fetchJson('data/index.json').catch(() => []),
             ...names.map(loadImage),
         ]);
+        fillReplaySelect(index, DEFAULT_REPLAY);
 
-        fillReplaySelect(index, id);
-        setReplay(data, id, Number(params.get('player')) || 0);
-        readHash();
+        let result = null;
+        let loadError = null;
+        try {
+            result = await fetchReplayData(id);
+        } catch (err) {
+            loadError = err;
+            result = await fetchReplayData(DEFAULT_REPLAY);
+        }
+        const loadedId = loadError ? DEFAULT_REPLAY : id;
+        setReplay(result.data, loadedId, loadError ? 0 : Number(params.get('player')) || 0);
+        if (result.bundled) $('replay-select').value = loadedId;
+        else markLinkReplay(loadedId);
+        if (!loadError) readHash();
         bindControls();
         render();
+        if (loadError) {
+            showLoadError(id, loadError);
+            toggleMenu(true);
+        }
     }
 
     async function fetchJson(url) {
@@ -699,13 +713,64 @@
 
     const HELPER = 'http://localhost:8765';
 
-    function showHelperNeeded(id) {
-        const status = $('replay-status');
-        status.classList.add('error');
-        status.innerHTML = `Replay ${id} is not bundled and the replay helper is not running. ` +
-            'CodinGame does not let websites download replays, so start the helper on this machine: ' +
-            '<a href="tools/replay_helper.py" download>download replay_helper.py</a> and run ' +
-            '<code>python3 replay_helper.py</code>, then load the link again.';
+    // Error whose message is HTML (shown as is in the menu)
+    class HtmlError extends Error {
+        constructor(html) { super(html.replace(/<[^>]*>/g, '')); this.html = html; }
+    }
+
+    // Where replays that are not bundled come from, in order: the Cloudflare Worker
+    // (js/config.js) and the local replay helper (tools/replay_helper.py).
+    function replaySources() {
+        const sources = [];
+        const proxy = (window.HS_CONFIG && window.HS_CONFIG.replayProxy || '').replace(/\/+$/, '');
+        if (proxy) sources.push({ name: 'Cloudflare Worker', base: proxy });
+        sources.push({ name: 'replay helper', base: HELPER });
+        return sources;
+    }
+
+    /** Loads replay `id`: bundled in data/, else downloaded through a replay source. */
+    async function fetchReplayData(id, onProgress) {
+        try {
+            return { data: await fetchJson(`data/${id}.json`), bundled: true };
+        } catch (err) {
+            // not bundled
+        }
+        const unreachable = [];
+        for (const source of replaySources()) {
+            if (onProgress) onProgress(`Downloading replay ${id} through the ${source.name}…`);
+            let response;
+            try {
+                response = await fetch(`${source.base}/replay/${id}`);
+            } catch (err) {
+                unreachable.push(source.name);   // not running / not reachable: try the next one
+                continue;
+            }
+            // The source answered: its error comes from CodinGame, another source would get the same.
+            let json;
+            try {
+                json = await response.json();
+            } catch (err) {
+                throw new Error(`the ${source.name} sent an invalid answer`);
+            }
+            if (!response.ok) throw new Error(json.error || `HTTP ${response.status}`);
+            return { data: HSReplay.toReplayData(json), bundled: false };
+        }
+        const configured = !!(window.HS_CONFIG && window.HS_CONFIG.replayProxy);
+        throw new HtmlError(`Replay ${id} is not bundled and could not be downloaded ` +
+            `(${unreachable.join(' and ')} not reachable). CodinGame does not let websites download replays: ` +
+            (configured ? 'check the Cloudflare Worker, or ' : 'set up the Cloudflare Worker (see README), or ') +
+            'run the replay helper on this machine (<a href="tools/replay_helper.py" download>replay_helper.py</a>, ' +
+            '<code>python3 replay_helper.py</code>).');
+    }
+
+    function showLoadError(id, err) {
+        if (err instanceof HtmlError) {
+            const status = $('replay-status');
+            status.classList.add('error');
+            status.innerHTML = err.html;
+        } else {
+            setStatus(`Could not load replay ${id}: ${err.message}`, true);
+        }
     }
 
     async function loadFromLink(text) {
@@ -716,38 +781,21 @@
         }
         stop();
         setStatus('Loading…');
-        let data = null;
-        let bundled = false;
+        let result;
         try {
-            data = await fetchJson(`data/${id}.json`);
-            bundled = true;
+            result = await fetchReplayData(id, (msg) => setStatus(msg));
         } catch (err) {
-            // Not bundled: ask the local replay helper (tools/replay_helper.py) to download it.
-            setStatus(`Downloading replay ${id} through the replay helper…`);
-            let response;
-            try {
-                response = await fetch(`${HELPER}/replay/${id}`);
-            } catch (err2) {
-                showHelperNeeded(id);    // helper not running (or not reachable)
-                return;
-            }
-            try {
-                const json = await response.json();
-                if (!response.ok) throw new Error(json.error || `HTTP ${response.status}`);
-                data = HSReplay.toReplayData(json);
-            } catch (err2) {
-                setStatus(`Could not load replay ${id}: ${err2.message}`, true);
-                return;
-            }
+            showLoadError(id, err);
+            return;
         }
-        setReplay(data, bundled ? id : null, 0);
-        if (bundled) $('replay-select').value = id;
+        setReplay(result.data, id, 0);
+        if (result.bundled) $('replay-select').value = id;
         else markLinkReplay(id);
-        setStatus(`Loaded replay ${id}: ${data.turns.length} turns`);
+        setStatus(`Loaded replay ${id}: ${result.data.turns.length} turns`);
         render();
     }
 
-    // Lists a replay downloaded through the helper (not bundled) in the replay list
+    // Lists a downloaded (not bundled) replay in the replay list
     function markLinkReplay(id) {
         const select = $('replay-select');
         let option = select.querySelector('option[value=""]');

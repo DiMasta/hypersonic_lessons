@@ -30,28 +30,63 @@ target selection and A* searches exactly as the C++ test bot performs them
 * Keyboard: `Space` play/pause the animation, `←`/`→` iteration,
   `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
-* `?replay=<gameId>` loads `data/<gameId>.json` (default `938969221`), `?player=<id>`
-  selects *My player*.
+* `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
+  default `938969221`), `?player=<id>` selects *My player*.
 
 Textures in `img/` come from the HyperSonic referee in
 [eulerscheZahl/RefereeCollection](https://github.com/eulerscheZahl/RefereeCollection/tree/master/HyperSonic).
 
 ### Opening a CodinGame replay
 
-Paste the replay link (e.g. `https://www.codingame.com/replay/938969221`) into the menu.
-Bundled replays (`data/`) load directly. CodinGame does not let websites download
-replays, so any other replay is downloaded by the **replay helper**, a small script
-running on the machine that has the page open (Python 3, standard library only):
+Paste the replay link (e.g. `https://www.codingame.com/replay/938969221`) into the menu,
+or open the page with `?replay=<gameId>`. Bundled replays (`data/`) load directly.
+CodinGame does not let websites download replays (no CORS headers, and requests from
+other sites get HTTP 403), so any other replay is downloaded by, in this order:
+
+1. the **Cloudflare Worker** (`worker/replay-proxy.js`), set in `js/config.js`;
+2. the **local replay helper**, `python3 tools/replay_helper.py` (Python 3, standard
+   library only), running on the machine that has the page open. It listens on
+   `http://localhost:8765`; Chrome may ask once to allow the page to access devices on
+   the local network.
+
+#### Deploying the Cloudflare Worker (one time)
+
+The worker fetches `GET /replay/<gameId>` from CodinGame on the server side and returns
+it with CORS headers for `https://dimasta.github.io` (and localhost). Finished replays
+are cached at Cloudflare for a week. The free Workers plan is more than enough.
+
+In the Cloudflare dashboard:
+
+1. Sign in at <https://dash.cloudflare.com> (a free account is fine).
+2. **Workers & Pages → Create → Start with Hello World**, name it `hypersonic-replays`,
+   click **Deploy**.
+3. **Edit code**, replace the whole `worker.js` with the content of
+   `worker/replay-proxy.js`, click **Deploy**.
+4. Check `https://hypersonic-replays.<your-subdomain>.workers.dev/replay/938969221`
+   returns JSON.
+
+Or with the command line, from the `worker/` folder:
 
 ```bash
-python3 tools/replay_helper.py
+npx wrangler login
 ```
 
-It listens on `http://localhost:8765` and fetches `/replay/<gameId>` from CodinGame for
-the page. The menu also links to the script for download. Chrome may ask once to allow
-the page to access devices on the local network; allow it.
+```bash
+npx wrangler deploy
+```
 
-To bundle a replay with the page instead, download it and convert it:
+Then put the worker URL into `js/config.js`:
+
+```js
+replayProxy: 'https://hypersonic-replays.<your-subdomain>.workers.dev',
+```
+
+To serve the page from another site, add its origin to the worker's `ALLOWED_ORIGINS`
+variable (comma separated; see `worker/wrangler.toml`).
+
+#### Bundling a replay
+
+To bundle a replay with the page, download it and convert it:
 
 ```bash
 curl -X POST -H "Content-Type: application/json" -d '[938969221, null]' \

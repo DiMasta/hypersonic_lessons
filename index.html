@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=8">
+    <link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
     <div id="stage">
@@ -33,9 +33,9 @@
                 </div>
                 <div class="hint" id="replay-status"></div>
                 <div class="hint">
-                    Replays that are not bundled are downloaded through the replay helper running on
-                    this machine: <a href="tools/replay_helper.py" download>replay_helper.py</a>
-                    (<code>python3 replay_helper.py</code>).
+                    Paste any CodinGame replay link. Replays that are not bundled are downloaded
+                    through the Cloudflare Worker, or the local
+                    <a href="tools/replay_helper.py" download>replay helper</a>.
                 </div>
             </section>
             <section>
@@ -81,8 +81,9 @@
             </div>
         </div>
     </div>
-    <script src="js/core.js?v=8"></script>
-    <script src="js/replay.js?v=8"></script>
-    <script src="js/app.js?v=8"></script>
+    <script src="js/config.js?v=9"></script>
+    <script src="js/core.js?v=9"></script>
+    <script src="js/replay.js?v=9"></script>
+    <script src="js/app.js?v=9"></script>
 </body>
 </html>

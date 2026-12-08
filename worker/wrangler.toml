@@ -1,0 +1,9 @@
+# Deploy with:  npx wrangler deploy   (from this folder)
+name = "hypersonic-replays"
+main = "replay-proxy.js"
+compatibility_date = "2025-01-01"
+
+# Optional: origins allowed to read replays (comma separated). Default: the GitHub
+# Pages site https://dimasta.github.io, plus localhost for local testing.
+# [vars]
+# ALLOWED_ORIGINS = "https://dimasta.github.io"
