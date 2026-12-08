@@ -8,7 +8,8 @@ Interactive visualizations for the CodinGame game **Hypersonic**.
 target selection and A* searches exactly as the C++ test bot performs them
 (the JS port in `js/core.js` reproduces `std::priority_queue` tie-breaking).
 
-* Cell colours: yellow = frontier, blue = visited, green = on the shortest path.
+* Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
+  red = target cell of the current A* search.
 * Controls (bottom left): turn, A* search and A* iteration; *Save PNG* downloads
   the current frame at 1920×1080.
 * Keyboard: `←`/`→` iteration, `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.

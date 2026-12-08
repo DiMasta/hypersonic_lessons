@@ -18,6 +18,7 @@
         [FLAG_FRONTIER]: 'rgba(255, 196, 0, 0.6)',
         [FLAG_PATH]: 'rgba(40, 210, 80, 0.65)',
     };
+    const TARGET_COLOR = 'rgba(235, 40, 40, 0.65)';
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
     const canvas = document.getElementById('view');
@@ -130,7 +131,7 @@
         ctx.drawImage(img, cellX(col) + 12, cellY(row) + 12);
     }
 
-    function drawBoard(turn, info, snapshot) {
+    function drawBoard(turn, info, snapshot, target) {
         // Referee background (the board part) and the information panel on the left
         ctx.drawImage(images.background, PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080,
             PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080);
@@ -161,7 +162,8 @@
             for (let row = 0; row < HEIGHT; ++row) {
                 for (let col = 0; col < WIDTH; ++col) {
                     const flag = snapshot.flags[row * WIDTH + col];
-                    if (FLAG_COLORS[flag]) {
+                    const isTarget = target && target.row === row && target.col === col;
+                    if (FLAG_COLORS[flag] && !isTarget) {
                         ctx.fillStyle = FLAG_COLORS[flag];
                         ctx.fillRect(cellX(col), cellY(row), CELL, CELL);
                     }
@@ -169,19 +171,15 @@
             }
         }
 
-        // Cell characters as the bot sees them
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        for (let row = 0; row < HEIGHT; ++row) {
-            for (let col = 0; col < WIDTH; ++col) {
-                const ch = info.chars[row][col];
-                if (ch === 'X') continue;
-                outlinedText(ch, cellX(col) + CELL / 2, cellY(row) + CELL / 2 + 2,
-                    'bold 54px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 6);
-            }
+        // Target cell of the current A* search
+        if (target) {
+            ctx.fillStyle = TARGET_COLOR;
+            ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
         }
 
         // Players and their names
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         for (const [type, owner, x, y] of turn.entities) {
             if (type !== 0) continue;
             ctx.drawImage(images[`Player${owner + 1}`], cellX(x) + 5, cellY(y) + 5);
@@ -260,7 +258,7 @@
             else if (state.run > 0) best = info.runs[state.run - 1].best;
         }
 
-        drawBoard(turn, info, snapshot);
+        drawBoard(turn, info, snapshot, run ? run.target : null);
         drawBestTarget(best);
         updateControls();
         writeHash();
