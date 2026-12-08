@@ -18,15 +18,15 @@ target selection and A* searches exactly as the C++ test bot performs them
   * turn ▶▶ plays the game turn by turn.
 
 * **☰ Menu** (faint icon in the top left corner, or `M`):
-  * *Replay* – paste a CodinGame replay link, pick a bundled replay, open a replay file (a raw CodinGame replay JSON
-    or an already converted one) and choose *My player*, the player whose bot
-    logic is visualized;
+  * *Replay* – paste a CodinGame replay link or pick a bundled replay, and choose
+    *My player*, the player whose bot logic is visualized;
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the HTML
     controls, menu and tooltip).
 * Hovering a cell shows its row / column index, depth, heuristic (Manhattan distance
-  to the target) and A* flags (frontier, visited, on path, target), and draws the
-  Manhattan path from the cell to the target as a red line.
+  to the target) and A* flags (frontier, visited, on path, target). A left click hides
+  the tooltip, the next click shows it again. For frontier and visited cells the
+  Manhattan path from the cell to the target is drawn as a red line.
 * Keyboard: `Space` play/pause the animation, `←`/`→` iteration,
   `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
@@ -38,34 +38,28 @@ Textures in `img/` come from the HyperSonic referee in
 
 ### Opening a CodinGame replay
 
-CodinGame does not allow other sites to fetch replays, so a pasted link only loads
-directly when the replay is bundled in `data/`. For any other replay use the
-**bookmarklet**: drag *Hypersonic A\** from the menu to the bookmarks bar, open the
-replay on codingame.com and click the bookmark. It downloads the replay there and
-opens it in this page.
+Paste the replay link (e.g. `https://www.codingame.com/replay/938969221`) into the menu.
+Bundled replays (`data/`) load directly. CodinGame does not let websites download
+replays, so any other replay is downloaded by the **replay helper**, a small script
+running on the machine that has the page open (Python 3, standard library only):
 
-To download the replay JSON yourself, either open any page on codingame.com, then run this in the browser's
-developer console (replace the game id):
-
-```js
-fetch('/services/gameResultRemoteService/findByGameId', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '[938969221, null]' })
-    .then((r) => r.blob()).then((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'replay.json'; a.click(); });
+```bash
+python3 tools/replay_helper.py
 ```
 
-or use curl:
+It listens on `http://localhost:8765` and fetches `/replay/<gameId>` from CodinGame for
+the page. The menu also links to the script for download. Chrome may ask once to allow
+the page to access devices on the local network; allow it.
+
+To bundle a replay with the page instead, download it and convert it:
 
 ```bash
 curl -X POST -H "Content-Type: application/json" -d '[938969221, null]' \
   https://www.codingame.com/services/gameResultRemoteService/findByGameId -o replay.json
-```
-
-Open it from the menu (*From file*), or bundle it with the page:
-
-```bash
 node tools/convert_replay.js replay.json
 ```
 
-which writes `data/<gameId>.json` and adds it to `data/index.json` (the *Bundled* list).
+which writes `data/<gameId>.json` and adds it to `data/index.json` (the replay list).
 
 When changing `css/` or `js/`, bump the `?v=` number on their URLs in `index.html`
 so browsers do not keep using cached copies from GitHub Pages.
