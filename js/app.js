@@ -624,14 +624,12 @@
             const t = e.target;
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range')) return;
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
-            if (e.key === ' ') {
-                e.preventDefault();
-                togglePlay('iter');
-                return;
-            }
             let action = null;
-            if (e.key === 'ArrowRight') action = e.shiftKey ? 'next-run' : 'next-iter';
-            else if (e.key === 'ArrowLeft') action = e.shiftKey ? 'prev-run' : 'prev-iter';
+            if (e.key === 'ArrowRight') action = 'next-iter';
+            else if (e.key === 'ArrowLeft') action = 'prev-iter';
+            else if (e.key === 'ArrowDown') action = 'next-run';
+            else if (e.key === 'ArrowUp') action = 'prev-run';
+            else if (e.key === ' ') action = e.shiftKey ? 'prev-turn' : 'next-turn';
             else if (e.key === 'PageDown') action = 'next-turn';
             else if (e.key === 'PageUp') action = 'prev-turn';
             if (!action) return;

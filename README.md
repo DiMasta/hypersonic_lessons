@@ -32,8 +32,8 @@ target selection and A* searches exactly as the C++ test bot performs them
   (timer, range) and player (bombs left, range) on it. A left click hides
   the tooltip, the next click shows it again. For frontier and visited cells the
   Manhattan path from the cell to the target is drawn as a red line.
-* Keyboard: `Space` play/pause the animation, `←`/`→` iteration,
-  `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
+* Keyboard: `←`/`→` previous / next A* iteration, `↑`/`↓` previous / next A* search,
+  `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn).
 * The current step is kept in the URL hash (`#turn-search-iteration`).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
   default `938969221`), `?player=<id>` selects *My player*.
