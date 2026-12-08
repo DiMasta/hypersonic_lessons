@@ -148,6 +148,41 @@
     }
 
     // ---------------------------------------------------------------- rendering
+    // Explosion mark for the cells the bot treats as hit by an enemy bomb ('&').
+    // The referee has no explosion texture, so it is drawn once into an offscreen canvas.
+    const EXPLOSION_ALPHA = 0.6;
+    const explosionSprite = (() => {
+        const size = 90;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d');
+        const cx = size / 2, cy = size / 2;
+        const star = (spikes, outer, inner, rotation) => {
+            g.beginPath();
+            for (let i = 0; i < spikes * 2; ++i) {
+                const r = i % 2 === 0 ? outer : inner;
+                const a = rotation + (Math.PI * i) / spikes;
+                g.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+            }
+            g.closePath();
+        };
+        const outer = g.createRadialGradient(cx, cy, 4, cx, cy, 42);
+        outer.addColorStop(0, '#fff3a0');
+        outer.addColorStop(0.45, '#ffa21f');
+        outer.addColorStop(1, '#e0300f');
+        star(12, 42, 22, -Math.PI / 2);
+        g.fillStyle = outer;
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = 'rgba(120, 20, 0, 0.8)';
+        g.stroke();
+        star(8, 24, 12, -Math.PI / 2 + Math.PI / 8);
+        g.fillStyle = '#fff6c2';
+        g.fill();
+        return c;
+    })();
+
     const cellX = (col) => BOARD_X + CELL * col;
     const cellY = (row) => BOARD_Y + CELL * row;
 
@@ -193,6 +228,16 @@
             if (type === 1) ctx.drawImage(images[`Bomb${owner + 1}`], cellX(x) + 10, cellY(y) + 5);
         }
 
+        // Cells in the blast of an enemy bomb, as marked by the bot (ENEMY_BOMB_TARGET)
+        ctx.save();
+        ctx.globalAlpha = EXPLOSION_ALPHA;
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                if (info.chars[row][col] === '&') ctx.drawImage(explosionSprite, cellX(col), cellY(row));
+            }
+        }
+        ctx.restore();
+
         // A* flags
         if (snapshot) {
             for (let row = 0; row < HEIGHT; ++row) {
@@ -237,6 +282,22 @@
             const name = (replay.names && replay.names[owner]) || `Player ${owner}`;
             outlinedText(name, cellX(x) + CELL / 2, cellY(y) + CELL - 12,
                 'bold 22px Arial, Helvetica, sans-serif', PLAYER_COLORS[owner], '#000000', 5);
+        }
+
+        // Bomb timers: turns left before the explosion, in a badge on the bomb's top right
+        for (const [type, owner, x, y, timer] of turn.entities) {
+            if (type !== 1) continue;
+            const bx = cellX(x) + CELL - 20, by = cellY(y) + 20;
+            ctx.beginPath();
+            ctx.arc(bx, by, 17, 0, Math.PI * 2);
+            ctx.fillStyle = '#1b1f27';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = PLAYER_COLORS[owner];
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 22px Arial, Helvetica, sans-serif';
+            ctx.fillText(String(timer), bx, by + 1);
         }
 
         // Coordinates on the frame: columns on top, rows on the right
@@ -607,7 +668,22 @@
             ['On path', yes(snap && snap.onPath[i])],
             ['Target', yes(isTarget)],
         ];
-        tooltip.innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
+        const line = ([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`;
+        let html = rows.map(line).join('');
+
+        // Bombs and players standing on the cell
+        const name = (owner) => (replay.names && replay.names[owner]) || `Player ${owner}`;
+        for (const [type, owner, x, y, param1, param2] of replay.turns[state.turn].entities) {
+            if (x !== col || y !== row) continue;
+            if (type === 1) {
+                html += `<div class="section" style="color:${PLAYER_COLORS[owner]}">Bomb of ${name(owner)}</div>` +
+                    [['Timer', param1], ['Range', param2]].map(line).join('');
+            } else if (type === 0) {
+                html += `<div class="section" style="color:${PLAYER_COLORS[owner]}">${name(owner)}</div>` +
+                    [['Bombs left', param1], ['Range', param2]].map(line).join('');
+            }
+        }
+        tooltip.innerHTML = html;
         tooltip.hidden = false;
 
         // keep the tooltip on the stage: flip to the left/top of the cursor near the edges
