@@ -18,6 +18,8 @@ target selection and A* searches exactly as the C++ test bot performs them
 
   *Speed* sets the playback rate (steps per second); *Save PNG* downloads the current
   frame at 1920×1080.
+* Hovering a cell shows its row / column index and A* flags (frontier, visited,
+  on path, target).
 * Keyboard: `Space` play/pause the animation, `←`/`→` iteration,
   `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
@@ -33,3 +35,6 @@ curl -X POST -H "Content-Type: application/json" -d '[<gameId>, null]' \
   https://www.codingame.com/services/gameResultRemoteService/findByGameId -o replay.json
 python3 tools/convert_replay.py replay.json data/<gameId>.json
 ```
+
+When changing `css/` or `js/`, bump the `?v=` number on their URLs in `index.html`
+so browsers do not keep using cached copies from GitHub Pages.

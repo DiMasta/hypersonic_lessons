@@ -29,6 +29,7 @@
     let replay = null;
     const turnCache = new Map();
     const state = { turn: 0, run: 0, iter: 0 };
+    const view = { snapshot: null, target: null };
 
     // ---------------------------------------------------------------- loading
     function loadImage(name) {
@@ -258,20 +259,27 @@
             else if (state.run > 0) best = info.runs[state.run - 1].best;
         }
 
-        drawBoard(turn, info, snapshot, run ? run.target : null);
+        view.snapshot = snapshot;
+        view.target = run ? run.target : null;
+
+        drawBoard(turn, info, snapshot, view.target);
         drawBestTarget(best);
         updateControls();
+        updateTooltip();
         writeHash();
     }
 
     // ---------------------------------------------------------------- controls
     const $ = (id) => document.getElementById(id);
 
+    let draggedSlider = null;
+
     function setSlider(slider, min, max, value) {
-        slider.min = String(min);
-        slider.max = String(max);
-        slider.value = String(value);
-        slider.disabled = max <= min;
+        if (slider.min !== String(min)) slider.min = String(min);
+        if (slider.max !== String(max)) slider.max = String(max);
+        if (slider !== draggedSlider && slider.value !== String(value)) slider.value = String(value);
+        const disabled = max <= min;
+        if (slider.disabled !== disabled) slider.disabled = disabled;
     }
 
     function updateControls() {
@@ -398,6 +406,23 @@
             render();
         });
 
+        document.querySelectorAll('#controls input[type="range"]').forEach((slider) => {
+            slider.addEventListener('pointerdown', () => { draggedSlider = slider; });
+        });
+        window.addEventListener('pointerup', () => { draggedSlider = null; });
+        window.addEventListener('pointercancel', () => { draggedSlider = null; });
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (1920 / rect.width);
+            const y = (e.clientY - rect.top) * (1080 / rect.height);
+            const col = Math.floor((x - BOARD_X) / CELL);
+            const row = Math.floor((y - BOARD_Y) / CELL);
+            hover = (row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) ? { row, col, x, y } : null;
+            updateTooltip();
+        });
+        canvas.addEventListener('mouseleave', () => { hover = null; updateTooltip(); });
+
         $('turn-slider').addEventListener('input', (e) => {
             stop();
             state.turn = Number(e.target.value) - 1;
@@ -449,8 +474,49 @@
         state.iter = Math.min(Number(m[3]), lastIter(state.turn, state.run));
     }
 
+    // Browsers limit how often the History API may be called (Firefox throws after
+    // ~200 calls in 10 s), so the hash is written at most a few times per second.
+    let hashTimer = null;
     function writeHash() {
-        history.replaceState(null, '', `${location.search}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
+        if (hashTimer) return;
+        hashTimer = setTimeout(() => {
+            hashTimer = null;
+            history.replaceState(null, '', `${location.search}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
+        }, 300);
+    }
+
+    // ---------------------------------------------------------------- cell tooltip
+    let hover = null;
+    const tooltip = $('tooltip');
+
+    function updateTooltip() {
+        if (!hover) {
+            tooltip.hidden = true;
+            return;
+        }
+        const { row, col } = hover;
+        const i = row * WIDTH + col;
+        const snap = view.snapshot;
+        const yes = (v) => (v ? 'yes' : 'no');
+        const isTarget = !!view.target && view.target.row === row && view.target.col === col;
+        const rows = [
+            ['Row Idx', row],
+            ['Col Idx', col],
+            ['Frontier', yes(snap && snap.inFrontier[i])],
+            ['Visited', yes(snap && snap.visited[i])],
+            ['On path', yes(snap && snap.onPath[i])],
+            ['Target', yes(isTarget)],
+        ];
+        tooltip.innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`).join('');
+        tooltip.hidden = false;
+
+        // keep the tooltip on the stage: flip to the left/top of the cursor near the edges
+        const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
+        let left = hover.x + 24, top = hover.y + 24;
+        if (left + w > 1910) left = hover.x - 24 - w;
+        if (top + h > 1070) top = hover.y - 24 - h;
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
     }
 
     init();

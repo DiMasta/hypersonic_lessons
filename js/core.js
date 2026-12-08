@@ -135,7 +135,13 @@
             for (let i = 0; i < flags.length; ++i) {
                 flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
             }
-            return { flags, depth: Array.from(depth), iterations, pathLength, final, current };
+            return {
+                flags,
+                visited: Uint8Array.from(visited),
+                inFrontier: Uint8Array.from(inFrontier),
+                onPath: Uint8Array.from(onPath),
+                depth: Array.from(depth), iterations, pathLength, final, current,
+            };
         };
 
         const frontier = new PriorityQueue();
