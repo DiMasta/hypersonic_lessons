@@ -18,6 +18,7 @@
         [FLAG_PATH]: 'rgba(40, 210, 80, 0.65)',
     };
     const TARGET_COLOR = 'rgba(235, 40, 40, 0.65)';
+    const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
     const canvas = document.getElementById('view');
@@ -322,15 +323,18 @@
         }
 
         // Coordinates on the frame: columns on top, rows on the right
+        // (the hovered cell's row and column in red)
         for (let col = 0; col < WIDTH; ++col) {
+            const color = hover && hover.col === col ? HOVER_COLOR : '#ffffff';
             outlinedText(String(col), cellX(col) + CELL / 2, 22,
-                'bold 26px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 5);
+                'bold 26px Arial, Helvetica, sans-serif', color, '#000000', 5);
         }
         for (let row = 0; row < HEIGHT; ++row) {
             ctx.save();
             ctx.translate(1895, cellY(row) + CELL / 2);
             ctx.rotate(Math.PI / 2);
-            outlinedText(String(row), 0, 0, 'bold 26px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 5);
+            const color = hover && hover.row === row ? HOVER_COLOR : '#ffffff';
+            outlinedText(String(row), 0, 0, 'bold 26px Arial, Helvetica, sans-serif', color, '#000000', 5);
             ctx.restore();
         }
     }
@@ -381,7 +385,7 @@
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        for (const [color, width] of [['#000000', 14], ['#ff2020', 8]]) {
+        for (const [color, width] of [['#000000', 14], [HOVER_COLOR, 8]]) {
             ctx.strokeStyle = color;
             ctx.lineWidth = width;
             ctx.beginPath();
@@ -688,7 +692,7 @@
         const depth = snap ? snap.depth[i] : -1;
         const rows = [
             ['Row Idx', row],
-            ['Col Idx', col],
+            ['Column Idx', col],
             ['Depth', depth >= 0 ? depth : '–'],
             ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
             ['Boxes in range', boxesInRange(row, col)],

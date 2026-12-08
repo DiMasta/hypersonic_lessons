@@ -27,7 +27,7 @@ target selection and A* searches exactly as the C++ test bot performs them
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the HTML
     controls, menu and tooltip).
-* Hovering a cell shows its row / column index, depth, heuristic (Manhattan distance
+* Hovering a cell turns its row and column indices on the board's edges red and shows its row / column index, depth, heuristic (Manhattan distance
   to the target), boxes in range (empty cells) and A* flags (frontier, visited, on path, target), plus the bomb
   (timer, range) and player (bombs left, range) on it. A left click hides
   the tooltip, the next click shows it again. For frontier and visited cells the
