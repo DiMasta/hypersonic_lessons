@@ -103,3 +103,13 @@ which writes `data/<gameId>.json` and adds it to `data/index.json` (the replay l
 
 When changing `css/` or `js/`, bump the `?v=` number on their URLs in `index.html`
 so browsers do not keep using cached copies from GitHub Pages.
+
+## Lesson bots
+
+* `bots/wood1/main.cpp` – the C++ bot for the A* lesson (Wood league 1). Each turn it
+  marks the cells hit by enemy bombs, picks the empty cell with the most boxes in range
+  (ties broken by the shortest A* path) and moves there, then bombs on arrival. The A*
+  updates a frontier cell when it finds a shorter path to it (a new copy is pushed to
+  the priority queue and outdated copies are skipped when popped).
+  Build with `g++ -std=c++20 -O2 bots/wood1/main.cpp`; define `REDIRECT_INPUT` to read
+  `input.txt` and write `output.txt` instead of stdin/stdout.
