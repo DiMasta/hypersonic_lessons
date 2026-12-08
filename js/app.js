@@ -61,6 +61,8 @@
         readHash();
         bindControls();
         render();
+        setupBookmarklet();
+        if (params.has('receive')) receiveFromCodinGame();
     }
 
     async function fetchJson(url) {
@@ -199,9 +201,21 @@
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
         }
 
-        // Players and their names
+        // Depth of every cell the search has reached (frontier, visited, path)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
+        if (snapshot) {
+            for (let row = 0; row < HEIGHT; ++row) {
+                for (let col = 0; col < WIDTH; ++col) {
+                    const depth = snapshot.depth[row * WIDTH + col];
+                    if (depth < 0) continue;
+                    outlinedText(String(depth), cellX(col) + CELL / 2, cellY(row) + CELL / 2 + 2,
+                        'bold 44px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 6);
+                }
+            }
+        }
+
+        // Players and their names
         for (const [type, owner, x, y] of turn.entities) {
             if (type !== 0) continue;
             ctx.drawImage(images[`Player${owner + 1}`], cellX(x) + 5, cellY(y) + 5);
@@ -265,6 +279,32 @@
         });
     }
 
+    // Manhattan path (horizontal, then vertical) from the hovered cell to the A* target
+    function drawManhattanLine(from, to) {
+        const cx = (col) => cellX(col) + CELL / 2;
+        const cy = (row) => cellY(row) + CELL / 2;
+        const points = [[cx(from.col), cy(from.row)], [cx(to.col), cy(from.row)], [cx(to.col), cy(to.row)]];
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const [color, width] of [['#000000', 14], ['#ff2020', 8]]) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(points[0][0], points[0][1]);
+            ctx.lineTo(points[1][0], points[1][1]);
+            ctx.lineTo(points[2][0], points[2][1]);
+            ctx.stroke();
+            ctx.fillStyle = color;
+            for (const [x, y] of [points[0], points[2]]) {
+                ctx.beginPath();
+                ctx.arc(x, y, width + 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+
     function render() {
         const turn = replay.turns[state.turn];
         const info = turnInfo(state.turn);
@@ -285,6 +325,7 @@
 
         drawBoard(turn, info, snapshot, view.target);
         drawBestTarget(best);
+        if (hover && view.target) drawManhattanLine(hover, view.target);
         updateControls();
         updateTooltip();
         writeHash();
@@ -438,10 +479,12 @@
             const y = (e.clientY - rect.top) * (1080 / rect.height);
             const col = Math.floor((x - BOARD_X) / CELL);
             const row = Math.floor((y - BOARD_Y) / CELL);
+            const prev = hover;
             hover = (row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) ? { row, col, x, y } : null;
-            updateTooltip();
+            const changed = !prev !== !hover || (prev && hover && (prev.row !== hover.row || prev.col !== hover.col));
+            if (changed) render(); else updateTooltip();
         });
-        canvas.addEventListener('mouseleave', () => { hover = null; updateTooltip(); });
+        canvas.addEventListener('mouseleave', () => { hover = null; render(); });
 
         $('turn-slider').addEventListener('input', (e) => {
             stop();
@@ -506,6 +549,7 @@
             hashTimer = null;
             const params = new URLSearchParams(location.search);
             if (replayId) params.set('replay', replayId); else params.delete('replay');
+            params.delete('receive');
             if (myId) params.set('player', String(myId)); else params.delete('player');
             const search = params.toString();
             history.replaceState(null, '', `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
@@ -515,6 +559,10 @@
     // ---------------------------------------------------------------- cell tooltip
     let hover = null;
     const tooltip = $('tooltip');
+    const ICON_TICK = '<svg class="icon" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" ' +
+        'stroke="#3ddc5f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_CROSS = '<svg class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" ' +
+        'stroke="#ff4d4d" stroke-width="3.5" stroke-linecap="round"/></svg>';
 
     function updateTooltip() {
         if (!hover) {
@@ -524,11 +572,15 @@
         const { row, col } = hover;
         const i = row * WIDTH + col;
         const snap = view.snapshot;
-        const yes = (v) => (v ? 'yes' : 'no');
-        const isTarget = !!view.target && view.target.row === row && view.target.col === col;
+        const yes = (v) => (v ? ICON_TICK : ICON_CROSS);
+        const target = view.target;
+        const isTarget = !!target && target.row === row && target.col === col;
+        const depth = snap ? snap.depth[i] : -1;
         const rows = [
             ['Row Idx', row],
             ['Col Idx', col],
+            ['Depth', depth >= 0 ? depth : '–'],
+            ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
             ['Frontier', yes(snap && snap.inFrontier[i])],
             ['Visited', yes(snap && snap.visited[i])],
             ['On path', yes(snap && snap.onPath[i])],
@@ -638,6 +690,15 @@
             }
         });
 
+        $('replay-link-load').addEventListener('click', () => loadFromLink($('replay-link').value));
+        $('replay-link').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') loadFromLink(e.target.value);
+        });
+        $('bookmarklet').addEventListener('click', (e) => {
+            e.preventDefault();
+            setStatus('Drag the bookmarklet to your bookmarks bar, then click it on a CodinGame replay page.');
+        });
+
         $('player-select').addEventListener('change', (e) => {
             stop();
             myId = Number(e.target.value);
@@ -646,6 +707,98 @@
             state.run = 0;
             state.iter = 0;
             render();
+        });
+    }
+
+    // ---------------------------------------------------------------- CodinGame links
+    const CODINGAME = 'https://www.codingame.com';
+
+    function parseGameId(text) {
+        const m = /replay\/(\d+)/.exec(text) || /^\s*(\d+)\s*$/.exec(text);
+        return m ? m[1] : null;
+    }
+
+    function showBlocked(id) {
+        const status = $('replay-status');
+        status.classList.add('error');
+        status.innerHTML = `Replay ${id} is not bundled and CodinGame does not let other sites ` +
+            `download replays. <a href="${CODINGAME}/replay/${id}" target="_blank" rel="noopener">Open it on ` +
+            'CodinGame</a> and click the <b>Hypersonic A*</b> bookmarklet there.';
+    }
+
+    async function loadFromLink(text) {
+        const id = parseGameId(text);
+        if (!id) {
+            setStatus('Paste a CodinGame replay link, e.g. https://www.codingame.com/replay/938969221', true);
+            return;
+        }
+        stop();
+        setStatus('Loading…');
+        let data = null;
+        let bundled = false;
+        try {
+            data = await fetchJson(`data/${id}.json`);
+            bundled = true;
+        } catch (err) {
+            // Not bundled: CodinGame normally refuses cross-site requests, but try anyway.
+            try {
+                const response = await fetch(`${CODINGAME}/services/gameResultRemoteService/findByGameId`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify([Number(id), null]),
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                data = HSReplay.toReplayData(await response.json());
+            } catch (err2) {
+                showBlocked(id);
+                return;
+            }
+        }
+        setReplay(data, bundled ? id : null, 0);
+        if (bundled) $('replay-select').value = id;
+        setStatus(`Loaded replay ${id}: ${data.turns.length} turns`);
+        render();
+    }
+
+    // The bookmarklet runs on a CodinGame replay page (same origin as its API), downloads
+    // the replay there and hands it to this page, opened with ?receive, via postMessage.
+    function setupBookmarklet() {
+        const page = location.origin + location.pathname;
+        const code = `(function(){
+            if(location.hostname!=='www.codingame.com'){alert('Open a CodinGame replay page first.');return;}
+            var m=location.href.match(/replay\\/(\\d+)/);
+            var id=m?m[1]:prompt('CodinGame game id');
+            if(!id)return;
+            var w=window.open(${JSON.stringify(page + '?receive=1')},'_blank');
+            var data=null,ready=false;
+            function send(){if(data&&ready){w.postMessage({type:'hs-replay',replay:data},${JSON.stringify(location.origin)});removeEventListener('message',onMsg);}}
+            function onMsg(e){if(e.source===w&&e.data==='hs-ready'){ready=true;send();}}
+            addEventListener('message',onMsg);
+            fetch('/services/gameResultRemoteService/findByGameId',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([Number(id),null])})
+                .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+                .then(function(d){data=d;send();})
+                .catch(function(err){alert('Could not download the replay: '+err.message);});
+        })();`.replace(/\n\s*/g, '');
+        $('bookmarklet').href = `javascript:${encodeURIComponent(code)}`;
+    }
+
+    function receiveFromCodinGame() {
+        if (!window.opener) return;
+        toggleMenu(true);
+        setStatus('Waiting for the replay from CodinGame…');
+        const timer = setInterval(() => window.opener && window.opener.postMessage('hs-ready', CODINGAME), 300);
+        setTimeout(() => clearInterval(timer), 60000);
+        window.addEventListener('message', (e) => {
+            if (e.origin !== CODINGAME || !e.data || e.data.type !== 'hs-replay') return;
+            clearInterval(timer);
+            try {
+                const data = HSReplay.toReplayData(e.data.replay);
+                setReplay(data, null, 0);
+                setStatus(`Loaded replay ${data.gameId} from CodinGame: ${data.turns.length} turns`);
+                render();
+            } catch (err) {
+                setStatus(`Could not read the replay: ${err.message}`, true);
+            }
         });
     }
 

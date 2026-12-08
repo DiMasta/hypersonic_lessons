@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=5">
+    <link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
     <div id="stage">
         <canvas id="view" width="1920" height="1080"></canvas>
         <div id="tooltip" hidden></div>
-        <button id="menu-button" title="Menu (M)">&#9776; Menu</button>
+        <button id="menu-button" title="Menu (M)">&#9776;</button>
         <div id="menu" class="slider-host" hidden>
             <div class="menu-head">
                 <span>Menu</span>
@@ -18,6 +18,11 @@
             </div>
             <section>
                 <h3>Replay</h3>
+                <div class="field">
+                    <label for="replay-link">CodinGame link</label>
+                    <input type="text" id="replay-link" placeholder="https://www.codingame.com/replay/…" spellcheck="false">
+                    <button id="replay-link-load" class="small">Load</button>
+                </div>
                 <div class="field">
                     <label for="replay-select">Bundled</label>
                     <select id="replay-select"></select>
@@ -31,6 +36,10 @@
                     <select id="player-select"></select>
                 </div>
                 <div class="hint" id="replay-status"></div>
+                <div class="hint">
+                    Bookmarklet: drag <a id="bookmarklet" class="bookmarklet" href="#">Hypersonic A*</a> to your
+                    bookmarks bar, then click it on any CodinGame replay page to open that replay here.
+                </div>
             </section>
             <section>
                 <h3>Playback</h3>
@@ -75,8 +84,8 @@
             </div>
         </div>
     </div>
-    <script src="js/core.js?v=5"></script>
-    <script src="js/replay.js?v=5"></script>
-    <script src="js/app.js?v=5"></script>
+    <script src="js/core.js?v=6"></script>
+    <script src="js/replay.js?v=6"></script>
+    <script src="js/app.js?v=6"></script>
 </body>
 </html>

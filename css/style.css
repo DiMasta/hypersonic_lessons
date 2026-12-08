@@ -153,30 +153,34 @@ html, body {
 }
 
 /* Menu button (top left) and menu window */
+/* Discreet menu button in the top left corner: barely visible until hovered */
 #menu-button {
     position: absolute;
-    left: 46px;
-    top: 40px;
-    height: 54px;
-    padding: 0 22px;
-    font-family: Arial, Helvetica, sans-serif;
+    left: 10px;
+    top: 10px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     font-size: 26px;
+    line-height: 1;
     color: #fff;
     background: transparent;
-    border: 2px solid #fff;
+    border: none;
+    opacity: 0.12;
     cursor: pointer;
+    transition: opacity 0.2s;
 }
 
 #menu-button:hover,
 #menu-button.open {
-    background: rgba(255, 255, 255, 0.15);
+    opacity: 1;
 }
 
 #menu {
     position: absolute;
-    left: 46px;
-    top: 112px;
-    width: 640px;
+    left: 10px;
+    top: 62px;
+    width: 680px;
     padding: 0 28px 28px;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 24px;
@@ -233,10 +237,11 @@ html, body {
 
 #menu label {
     flex: none;
-    width: 150px;
+    width: 190px;
 }
 
 #menu select,
+#menu input[type="text"],
 #menu input[type="file"] {
     flex: 1;
     min-width: 0;
@@ -292,4 +297,48 @@ html, body {
 
 #menu button.wide:hover {
     background: rgba(255, 255, 255, 0.15);
+}
+
+#menu input[type="text"] {
+    padding: 0 10px;
+    box-sizing: border-box;
+}
+
+#menu button.small {
+    flex: none;
+    height: 44px;
+    padding: 0 16px;
+    font-family: inherit;
+    font-size: 20px;
+    color: #fff;
+    background: transparent;
+    border: 2px solid #fff;
+    cursor: pointer;
+}
+
+#menu button.small:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+#menu .hint a {
+    color: #8fc4ff;
+}
+
+#menu a.bookmarklet {
+    display: inline-block;
+    padding: 2px 10px;
+    color: #fff;
+    text-decoration: none;
+    border: 2px dashed #8fc4ff;
+    cursor: grab;
+}
+
+#tooltip .icon {
+    width: 26px;
+    height: 26px;
+    vertical-align: middle;
+}
+
+#tooltip div {
+    align-items: center;
 }
