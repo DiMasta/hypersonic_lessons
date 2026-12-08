@@ -4,13 +4,48 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=4">
+    <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
     <div id="stage">
         <canvas id="view" width="1920" height="1080"></canvas>
         <div id="tooltip" hidden></div>
-        <div id="controls">
+        <button id="menu-button" title="Menu (M)">&#9776; Menu</button>
+        <div id="menu" class="slider-host" hidden>
+            <div class="menu-head">
+                <span>Menu</span>
+                <button id="menu-close" title="Close (Esc)">&#10005;</button>
+            </div>
+            <section>
+                <h3>Replay</h3>
+                <div class="field">
+                    <label for="replay-select">Bundled</label>
+                    <select id="replay-select"></select>
+                </div>
+                <div class="field">
+                    <label for="replay-file">From file</label>
+                    <input type="file" id="replay-file" accept=".json,application/json">
+                </div>
+                <div class="field">
+                    <label for="player-select">My player</label>
+                    <select id="player-select"></select>
+                </div>
+                <div class="hint" id="replay-status"></div>
+            </section>
+            <section>
+                <h3>Playback</h3>
+                <div class="field">
+                    <label for="speed-slider">Speed</label>
+                    <input type="range" id="speed-slider" min="1" max="60" value="8" title="Playback speed (steps per second)">
+                    <span class="speed-value" id="speed-value"></span>
+                </div>
+            </section>
+            <section>
+                <h3>Export</h3>
+                <button id="save-png" class="wide" title="Download the current frame as a 1920x1080 PNG">Save PNG</button>
+            </section>
+        </div>
+        <div id="controls" class="slider-host">
             <div class="group">
                 <div class="head"><span>Turn</span><span class="value" id="turn-value"></span></div>
                 <div class="row">
@@ -38,15 +73,10 @@
                     <button data-play="iter" class="play" title="Play the whole animation (Space)">&#9654;&#9654;</button>
                 </div>
             </div>
-            <div class="row footer">
-                <span class="speed-label">Speed</span>
-                <input type="range" id="speed-slider" min="1" max="60" value="8" title="Playback speed (steps per second)">
-                <span class="speed-value" id="speed-value"></span>
-                <button data-action="save" class="save" title="Download the current frame as a 1920x1080 PNG">Save PNG</button>
-            </div>
         </div>
     </div>
-    <script src="js/core.js?v=4"></script>
-    <script src="js/app.js?v=4"></script>
+    <script src="js/core.js?v=5"></script>
+    <script src="js/replay.js?v=5"></script>
+    <script src="js/app.js?v=5"></script>
 </body>
 </html>

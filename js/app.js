@@ -4,7 +4,6 @@
     const { HEIGHT, WIDTH, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH } = HSCore;
 
     const DEFAULT_REPLAY = '938969221';
-    const MY_ID = 0;
 
     // Layout taken from the referee (Board.Draw): cell (x, y) is drawn at 700 + 90x, 43 + 90y.
     const BOARD_X = 700;
@@ -27,6 +26,8 @@
 
     const images = {};
     let replay = null;
+    let replayId = null;   // id of a bundled replay, null for one opened from a file
+    let myId = 0;          // the player whose bot logic is visualized
     const turnCache = new Map();
     const state = { turn: 0, run: 0, iter: 0 };
     const view = { snapshot: null, target: null };
@@ -46,18 +47,38 @@
         window.addEventListener('resize', fitStage);
 
         const params = new URLSearchParams(location.search);
-        const replayId = params.get('replay') || DEFAULT_REPLAY;
+        const id = params.get('replay') || DEFAULT_REPLAY;
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
             'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
-        const [data] = await Promise.all([
-            fetch(`data/${replayId}.json`).then((r) => r.json()),
+        const [data, index] = await Promise.all([
+            fetchJson(`data/${id}.json`),
+            fetchJson('data/index.json').catch(() => []),
             ...names.map(loadImage),
         ]);
-        replay = data;
 
+        fillReplaySelect(index, id);
+        setReplay(data, id, Number(params.get('player')) || 0);
         readHash();
         bindControls();
         render();
+    }
+
+    async function fetchJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return response.json();
+    }
+
+    // Switches to another replay (already converted) and starts from its first step.
+    function setReplay(data, id, player) {
+        replay = data;
+        replayId = id;
+        myId = Math.min(Math.max(0, player), data.names.length - 1);
+        turnCache.clear();
+        state.turn = 0;
+        state.run = 0;
+        state.iter = 0;
+        fillPlayerSelect();
     }
 
     function fitStage() {
@@ -68,7 +89,7 @@
     // ---------------------------------------------------------------- model
     function turnInfo(t) {
         if (!turnCache.has(t)) {
-            turnCache.set(t, HSCore.analyzeTurn(replay.turns[t], MY_ID));
+            turnCache.set(t, HSCore.analyzeTurn(replay.turns[t], myId));
         }
         return turnCache.get(t);
     }
@@ -400,13 +421,12 @@
             if (!button || button.disabled) return;
             if (button.dataset.play) { togglePlay(button.dataset.play); return; }
             const action = button.dataset.action;
-            if (action === 'save') { savePng(); return; }
             stop();
             actions[action]();
             render();
         });
 
-        document.querySelectorAll('#controls input[type="range"]').forEach((slider) => {
+        document.querySelectorAll('.slider-host input[type="range"]').forEach((slider) => {
             slider.addEventListener('pointerdown', () => { draggedSlider = slider; });
         });
         window.addEventListener('pointerup', () => { draggedSlider = null; });
@@ -441,12 +461,15 @@
             state.iter = Number(e.target.value);
             render();
         });
-        $('speed-slider').addEventListener('input', () => {
-            updateSpeedLabel();
-            if (playback.mode) schedule();
-        });
+
+        bindMenu();
 
         window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { toggleMenu(false); return; }
+            // leave typing / choosing in the menu's fields alone
+            const t = e.target;
+            if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range')) return;
+            if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
             if (e.key === ' ') {
                 e.preventDefault();
                 togglePlay('iter');
@@ -481,7 +504,11 @@
         if (hashTimer) return;
         hashTimer = setTimeout(() => {
             hashTimer = null;
-            history.replaceState(null, '', `${location.search}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
+            const params = new URLSearchParams(location.search);
+            if (replayId) params.set('replay', replayId); else params.delete('replay');
+            if (myId) params.set('player', String(myId)); else params.delete('player');
+            const search = params.toString();
+            history.replaceState(null, '', `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
         }, 300);
     }
 
@@ -517,6 +544,109 @@
         if (top + h > 1070) top = hover.y - 24 - h;
         tooltip.style.left = `${left}px`;
         tooltip.style.top = `${top}px`;
+    }
+
+    // ---------------------------------------------------------------- menu
+    function toggleMenu(open) {
+        const menu = $('menu');
+        const show = open === undefined ? menu.hidden : open;
+        menu.hidden = !show;
+        $('menu-button').classList.toggle('open', show);
+    }
+
+    function setStatus(text, isError) {
+        const status = $('replay-status');
+        status.textContent = text;
+        status.classList.toggle('error', !!isError);
+    }
+
+    function fillReplaySelect(index, currentId) {
+        const select = $('replay-select');
+        const entries = index.slice();
+        if (!entries.some((e) => e.id === currentId)) entries.unshift({ id: currentId, title: currentId });
+        select.innerHTML = '';
+        for (const e of entries) {
+            const option = document.createElement('option');
+            option.value = e.id;
+            option.textContent = e.title;
+            select.appendChild(option);
+        }
+        select.value = currentId;
+    }
+
+    function fillPlayerSelect() {
+        const select = $('player-select');
+        select.innerHTML = '';
+        replay.names.forEach((name, id) => {
+            const option = document.createElement('option');
+            option.value = String(id);
+            option.textContent = `${id}: ${name}`;
+            select.appendChild(option);
+        });
+        select.value = String(myId);
+    }
+
+    function bindMenu() {
+        $('menu-button').addEventListener('click', () => toggleMenu());
+        $('menu-close').addEventListener('click', () => toggleMenu(false));
+        // close when clicking anywhere outside the menu
+        window.addEventListener('pointerdown', (e) => {
+            if ($('menu').hidden) return;
+            if (e.target.closest('#menu') || e.target.closest('#menu-button')) return;
+            toggleMenu(false);
+        });
+
+        $('save-png').addEventListener('click', savePng);
+
+        $('speed-slider').addEventListener('input', () => {
+            updateSpeedLabel();
+            if (playback.mode) schedule();
+        });
+
+        $('replay-select').addEventListener('change', async (e) => {
+            const id = e.target.value;
+            stop();
+            setStatus('Loading…');
+            try {
+                setReplay(await fetchJson(`data/${id}.json`), id, 0);
+                $('replay-file').value = '';
+                setStatus(`Loaded replay ${id}`);
+                render();
+            } catch (err) {
+                setStatus(`Could not load replay ${id}: ${err.message}`, true);
+            }
+        });
+
+        $('replay-file').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            stop();
+            setStatus('Loading…');
+            try {
+                const data = HSReplay.toReplayData(JSON.parse(await file.text()));
+                setReplay(data, null, 0);
+                const select = $('replay-select');
+                if (![...select.options].some((o) => o.value === '')) {
+                    select.insertAdjacentHTML('afterbegin', '<option value="" disabled></option>');
+                }
+                select.options[0].textContent = `${file.name} (${data.gameId})`;
+                select.value = '';
+                setStatus(`Loaded ${file.name}: ${data.turns.length} turns`);
+                render();
+            } catch (err) {
+                setStatus(`Could not read ${file.name}: ${err.message}`, true);
+            }
+        });
+
+        $('player-select').addEventListener('change', (e) => {
+            stop();
+            myId = Number(e.target.value);
+            turnCache.clear();
+            state.turn = 0;
+            state.run = 0;
+            state.iter = 0;
+            render();
+        });
     }
 
     init();
