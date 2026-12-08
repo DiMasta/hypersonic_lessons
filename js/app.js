@@ -1,0 +1,341 @@
+(function () {
+    'use strict';
+
+    const { HEIGHT, WIDTH, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH } = HSCore;
+
+    const DEFAULT_REPLAY = '938969221';
+    const MY_ID = 0;
+
+    // Layout taken from the referee (Board.Draw): cell (x, y) is drawn at 700 + 90x, 43 + 90y.
+    const BOARD_X = 700;
+    const BOARD_Y = 43;
+    const CELL = 90;
+    const PANEL_WIDTH = 640;
+    const PANEL_COLOR = '#272e3a';
+
+    const FLAG_COLORS = {
+        [FLAG_VISITED]: 'rgba(52, 132, 255, 0.55)',
+        [FLAG_FRONTIER]: 'rgba(255, 196, 0, 0.6)',
+        [FLAG_PATH]: 'rgba(40, 210, 80, 0.65)',
+    };
+    const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
+
+    const canvas = document.getElementById('view');
+    const ctx = canvas.getContext('2d');
+    const stage = document.getElementById('stage');
+
+    const images = {};
+    let replay = null;
+    const turnCache = new Map();
+    const state = { turn: 0, run: 0, iter: 0 };
+
+    // ---------------------------------------------------------------- loading
+    function loadImage(name) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => { images[name] = img; resolve(); };
+            img.onerror = reject;
+            img.src = `img/${name}.png`;
+        });
+    }
+
+    async function init() {
+        fitStage();
+        window.addEventListener('resize', fitStage);
+
+        const params = new URLSearchParams(location.search);
+        const replayId = params.get('replay') || DEFAULT_REPLAY;
+        const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
+            'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
+        const [data] = await Promise.all([
+            fetch(`data/${replayId}.json`).then((r) => r.json()),
+            ...names.map(loadImage),
+        ]);
+        replay = data;
+
+        readHash();
+        bindControls();
+        render();
+    }
+
+    function fitStage() {
+        const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        stage.style.transform = `scale(${scale}) translate(-50%, -50%)`;
+    }
+
+    // ---------------------------------------------------------------- model
+    function turnInfo(t) {
+        if (!turnCache.has(t)) {
+            turnCache.set(t, HSCore.analyzeTurn(replay.turns[t], MY_ID));
+        }
+        return turnCache.get(t);
+    }
+
+    const runCount = (t) => turnInfo(t).runs.length;
+    const lastIter = (t, r) => (runCount(t) ? turnInfo(t).runs[r].iterations : 0);
+    const lastTurn = () => replay.turns.length - 1;
+
+    function nextIter() {
+        if (state.iter < lastIter(state.turn, state.run)) { state.iter++; return; }
+        if (state.run < runCount(state.turn) - 1) { state.run++; state.iter = 0; return; }
+        if (state.turn < lastTurn()) { state.turn++; state.run = 0; state.iter = 0; }
+    }
+
+    function prevIter() {
+        if (state.iter > 0) { state.iter--; return; }
+        if (state.run > 0) { state.run--; state.iter = lastIter(state.turn, state.run); return; }
+        if (state.turn > 0) {
+            state.turn--;
+            state.run = Math.max(0, runCount(state.turn) - 1);
+            state.iter = lastIter(state.turn, state.run);
+        }
+    }
+
+    function nextRun() {
+        if (state.run < runCount(state.turn) - 1) { state.run++; state.iter = 0; return; }
+        if (state.turn < lastTurn()) { state.turn++; state.run = 0; state.iter = 0; }
+    }
+
+    function prevRun() {
+        if (state.iter > 0) { state.iter = 0; return; }
+        if (state.run > 0) { state.run--; state.iter = 0; return; }
+        if (state.turn > 0) { state.turn--; state.run = Math.max(0, runCount(state.turn) - 1); state.iter = 0; }
+    }
+
+    function nextTurn() {
+        if (state.turn < lastTurn()) { state.turn++; state.run = 0; state.iter = 0; }
+    }
+
+    function prevTurn() {
+        if (state.turn > 0) { state.turn--; state.run = 0; state.iter = 0; }
+    }
+
+    // ---------------------------------------------------------------- rendering
+    const cellX = (col) => BOARD_X + CELL * col;
+    const cellY = (row) => BOARD_Y + CELL * row;
+
+    function outlinedText(text, x, y, font, fill, stroke, lineWidth) {
+        ctx.font = font;
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = lineWidth;
+        ctx.strokeStyle = stroke;
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+    }
+
+    function drawPowerUp(type, col, row) {
+        // Board.Draw: ExtraRange -> bombRange.png, ExtraBomb -> bombExtra.png at +12, +12
+        const img = type === 1 ? images.bombRange : images.bombExtra;
+        ctx.drawImage(img, cellX(col) + 12, cellY(row) + 12);
+    }
+
+    function drawBoard(turn, info, snapshot) {
+        // Referee background (the board part) and the information panel on the left
+        ctx.drawImage(images.background, PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080,
+            PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080);
+        ctx.fillStyle = PANEL_COLOR;
+        ctx.fillRect(0, 0, PANEL_WIDTH, 1080);
+
+        // Walls, boxes (with the power-up they hold), items on the floor, bombs
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                const ch = turn.grid[row][col];
+                if (ch === 'X') {
+                    ctx.drawImage(images.Wall, cellX(col), cellY(row));
+                } else if (ch === '0' || ch === '1' || ch === '2') {
+                    ctx.drawImage(images.Box, cellX(col), cellY(row));
+                    if (ch !== '0') drawPowerUp(Number(ch), col, row);
+                }
+            }
+        }
+        for (const [type, owner, x, y, param1] of turn.entities) {
+            if (type === 2) drawPowerUp(param1, x, y);
+        }
+        for (const [type, owner, x, y] of turn.entities) {
+            if (type === 1) ctx.drawImage(images[`Bomb${owner + 1}`], cellX(x) + 10, cellY(y) + 5);
+        }
+
+        // A* flags
+        if (snapshot) {
+            for (let row = 0; row < HEIGHT; ++row) {
+                for (let col = 0; col < WIDTH; ++col) {
+                    const flag = snapshot.flags[row * WIDTH + col];
+                    if (FLAG_COLORS[flag]) {
+                        ctx.fillStyle = FLAG_COLORS[flag];
+                        ctx.fillRect(cellX(col), cellY(row), CELL, CELL);
+                    }
+                }
+            }
+        }
+
+        // Cell characters as the bot sees them
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                const ch = info.chars[row][col];
+                if (ch === 'X') continue;
+                outlinedText(ch, cellX(col) + CELL / 2, cellY(row) + CELL / 2 + 2,
+                    'bold 54px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 6);
+            }
+        }
+
+        // Players and their names
+        for (const [type, owner, x, y] of turn.entities) {
+            if (type !== 0) continue;
+            ctx.drawImage(images[`Player${owner + 1}`], cellX(x) + 5, cellY(y) + 5);
+        }
+        for (const [type, owner, x, y] of turn.entities) {
+            if (type !== 0) continue;
+            const name = (replay.names && replay.names[owner]) || `Player ${owner}`;
+            outlinedText(name, cellX(x) + CELL / 2, cellY(y) + CELL - 12,
+                'bold 22px Arial, Helvetica, sans-serif', PLAYER_COLORS[owner], '#000000', 5);
+        }
+
+        // Coordinates on the frame: columns on top, rows on the right
+        for (let col = 0; col < WIDTH; ++col) {
+            outlinedText(String(col), cellX(col) + CELL / 2, 22,
+                'bold 26px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 5);
+        }
+        for (let row = 0; row < HEIGHT; ++row) {
+            ctx.save();
+            ctx.translate(1895, cellY(row) + CELL / 2);
+            ctx.rotate(Math.PI / 2);
+            outlinedText(String(row), 0, 0, 'bold 26px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 5);
+            ctx.restore();
+        }
+    }
+
+    function drawBestTarget(best) {
+        const left = 46, right = 600, split = 322;
+        const top = 404, rowH = 90;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 32px Arial, Helvetica, sans-serif';
+        ctx.fillText('Best Target', (left + right) / 2, 362);
+
+        const hasBest = best && best.target;
+        const rows = [
+            ['Boxes in range', hasBest ? String(best.boxes) : ''],
+            ['Distance to cell', hasBest ? String(best.distance) : ''],
+            ['Target Cell', hasBest ? `(${best.target.col}, ${best.target.row})` : ''],
+        ];
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(left, top, right - left, rowH * rows.length);
+        for (let i = 1; i < rows.length; ++i) {
+            ctx.beginPath();
+            ctx.moveTo(left, top + rowH * i);
+            ctx.lineTo(right, top + rowH * i);
+            ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(split, top);
+        ctx.lineTo(split, top + rowH * rows.length);
+        ctx.stroke();
+
+        ctx.font = '30px Arial, Helvetica, sans-serif';
+        rows.forEach(([label, value], i) => {
+            const y = top + rowH * i + rowH / 2 + 1;
+            ctx.fillText(label, (left + split) / 2, y);
+            ctx.fillText(value, (split + right) / 2, y);
+        });
+    }
+
+    function render() {
+        const turn = replay.turns[state.turn];
+        const info = turnInfo(state.turn);
+        const run = info.runs[state.run];
+
+        let snapshot = null;
+        let best = null;
+        if (run) {
+            snapshot = HSCore.aStar(info.chars, info.player, run.target, state.iter);
+            // Best target known at this step: after the previous searches, plus the
+            // current one once it has finished.
+            if (state.iter === run.iterations) best = run.best;
+            else if (state.run > 0) best = info.runs[state.run - 1].best;
+        }
+
+        drawBoard(turn, info, snapshot);
+        drawBestTarget(best);
+        updateControls();
+        writeHash();
+    }
+
+    // ---------------------------------------------------------------- controls
+    function updateControls() {
+        const runs = runCount(state.turn);
+        document.getElementById('turn-value').textContent = `${state.turn + 1} / ${replay.turns.length}`;
+        document.getElementById('run-value').textContent = runs ? `${state.run + 1} / ${runs}` : '–';
+        document.getElementById('iter-value').textContent =
+            runs ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–';
+
+        const atStart = state.turn === 0 && state.run === 0 && state.iter === 0;
+        const atEnd = state.turn === lastTurn() && state.run >= runs - 1 &&
+            state.iter >= lastIter(state.turn, state.run);
+        document.querySelector('[data-action="prev-turn"]').disabled = state.turn === 0;
+        document.querySelector('[data-action="next-turn"]').disabled = state.turn === lastTurn();
+        document.querySelector('[data-action="prev-run"]').disabled = atStart;
+        document.querySelector('[data-action="next-run"]').disabled = state.turn === lastTurn() && state.run >= runs - 1;
+        document.querySelector('[data-action="prev-iter"]').disabled = atStart;
+        document.querySelector('[data-action="next-iter"]').disabled = atEnd;
+    }
+
+    function savePng() {
+        canvas.toBlob((blob) => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `hypersonic_${replay.gameId}_turn${state.turn + 1}_search${state.run + 1}_iter${state.iter}.png`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        }, 'image/png');
+    }
+
+    const actions = {
+        'prev-turn': prevTurn, 'next-turn': nextTurn,
+        'prev-run': prevRun, 'next-run': nextRun,
+        'prev-iter': prevIter, 'next-iter': nextIter,
+    };
+
+    function bindControls() {
+        document.getElementById('controls').addEventListener('click', (e) => {
+            const button = e.target.closest('button');
+            if (!button) return;
+            const action = button.dataset.action;
+            if (action === 'save') { savePng(); return; }
+            actions[action]();
+            render();
+        });
+
+        window.addEventListener('keydown', (e) => {
+            let action = null;
+            if (e.key === 'ArrowRight') action = e.shiftKey ? 'next-run' : 'next-iter';
+            else if (e.key === 'ArrowLeft') action = e.shiftKey ? 'prev-run' : 'prev-iter';
+            else if (e.key === 'PageDown') action = 'next-turn';
+            else if (e.key === 'PageUp') action = 'prev-turn';
+            if (!action) return;
+            e.preventDefault();
+            actions[action]();
+            render();
+        });
+    }
+
+    // The current step is kept in the URL hash (#turn-search-iteration, 1-based turn and search).
+    function readHash() {
+        const m = /^#(\d+)-(\d+)-(\d+)$/.exec(location.hash);
+        if (!m) return;
+        state.turn = Math.min(Math.max(0, Number(m[1]) - 1), lastTurn());
+        state.run = Math.min(Math.max(0, Number(m[2]) - 1), Math.max(0, runCount(state.turn) - 1));
+        state.iter = Math.min(Number(m[3]), lastIter(state.turn, state.run));
+    }
+
+    function writeHash() {
+        history.replaceState(null, '', `${location.search}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
+    }
+
+    init();
+})();

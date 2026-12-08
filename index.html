@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Hypersonic – A* visualization</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="stage">
+        <canvas id="view" width="1920" height="1080"></canvas>
+        <div id="controls">
+            <div class="row">
+                <span class="label">Turn</span>
+                <button data-action="prev-turn" title="Previous turn (PageUp)">&#9664;</button>
+                <span class="value" id="turn-value"></span>
+                <button data-action="next-turn" title="Next turn (PageDown)">&#9654;</button>
+            </div>
+            <div class="row">
+                <span class="label">A* search</span>
+                <button data-action="prev-run" title="Previous A* search (Shift+Left)">&#9664;</button>
+                <span class="value" id="run-value"></span>
+                <button data-action="next-run" title="Next A* search (Shift+Right)">&#9654;</button>
+            </div>
+            <div class="row">
+                <span class="label">Iteration</span>
+                <button data-action="prev-iter" title="Previous A* iteration (Left)">&#9664;</button>
+                <span class="value" id="iter-value"></span>
+                <button data-action="next-iter" title="Next A* iteration (Right)">&#9654;</button>
+            </div>
+            <div class="row">
+                <button data-action="save" class="wide" title="Download the current frame as a 1920x1080 PNG">Save PNG</button>
+            </div>
+        </div>
+    </div>
+    <script src="js/core.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
