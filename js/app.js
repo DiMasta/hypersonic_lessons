@@ -273,9 +273,10 @@
 
         // Target cell of the current A* search
         if (target) {
+            // the crates go under the red fill, so they read as part of the target cell
+            drawTargetBoxes(target, targetBoxes);
             ctx.fillStyle = TARGET_COLOR;
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
-            drawTargetBoxes(target, targetBoxes);
         }
 
         // Depth of every cell the search has reached (frontier, visited, path)

@@ -11,7 +11,7 @@ target selection and A* searches exactly as the C++ test bot performs them
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
   its depth. The target cell shows the boxes in its range (as the bot counts them) as
-  small crates laid out like dice pips, under the depth numbers and players.
+  small crates laid out like dice pips, under the red fill.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
