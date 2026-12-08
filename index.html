@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=14">
+    <link rel="stylesheet" href="css/style.css?v=16">
 </head>
 <body>
     <div id="stage">
@@ -32,11 +32,6 @@
                     <select id="player-select"></select>
                 </div>
                 <div class="hint" id="replay-status"></div>
-                <div class="hint">
-                    Paste any CodinGame replay link. Replays that are not bundled are downloaded
-                    through the Cloudflare Worker, or the local
-                    <a href="tools/replay_helper.py" download>replay helper</a>.
-                </div>
             </section>
             <section>
                 <h3>Playback</h3>
@@ -55,35 +50,35 @@
             <div class="group">
                 <div class="head"><span>Turn</span><span class="value" id="turn-value"></span></div>
                 <div class="row">
-                    <button data-action="prev-turn" title="Previous turn (PageUp)">&#9664;</button>
+                    <button data-action="prev-turn" title="Previous turn (PageUp)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                     <input type="range" id="turn-slider" min="1" max="1" value="1" title="Turn">
-                    <button data-action="next-turn" title="Next turn (PageDown)">&#9654;</button>
-                    <button data-play="turn" class="play" title="Play turn by turn">&#9654;&#9654;</button>
+                    <button data-action="next-turn" title="Next turn (PageDown)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                    <button data-play="turn" class="play" title="Play turn by turn"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                 </div>
             </div>
             <div class="group">
                 <div class="head"><span>A* search</span><span class="value" id="run-value"></span></div>
                 <div class="row">
-                    <button data-action="prev-run" title="Previous A* search (Shift+Left)">&#9664;</button>
+                    <button data-action="prev-run" title="Previous A* search (Shift+Left)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                     <input type="range" id="run-slider" min="1" max="1" value="1" title="A* search">
-                    <button data-action="next-run" title="Next A* search (Shift+Right)">&#9654;</button>
-                    <button data-play="run" class="play" title="Play search by search (each one finished)">&#9654;&#9654;</button>
+                    <button data-action="next-run" title="Next A* search (Shift+Right)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                    <button data-play="run" class="play" title="Play search by search (each one finished)"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                 </div>
             </div>
             <div class="group">
                 <div class="head"><span>Iteration</span><span class="value" id="iter-value"></span></div>
                 <div class="row">
-                    <button data-action="prev-iter" title="Previous A* iteration (Left)">&#9664;</button>
+                    <button data-action="prev-iter" title="Previous A* iteration (Left)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                     <input type="range" id="iter-slider" min="0" max="0" value="0" title="Iteration">
-                    <button data-action="next-iter" title="Next A* iteration (Right)">&#9654;</button>
-                    <button data-play="iter" class="play" title="Play the whole animation (Space)">&#9654;&#9654;</button>
+                    <button data-action="next-iter" title="Next A* iteration (Right)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                    <button data-play="iter" class="play" title="Play the whole animation (Space)"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                 </div>
             </div>
         </div>
     </div>
-    <script src="js/config.js?v=14"></script>
-    <script src="js/core.js?v=14"></script>
-    <script src="js/replay.js?v=14"></script>
-    <script src="js/app.js?v=14"></script>
+    <script src="js/config.js?v=16"></script>
+    <script src="js/core.js?v=16"></script>
+    <script src="js/replay.js?v=16"></script>
+    <script src="js/app.js?v=16"></script>
 </body>
 </html>

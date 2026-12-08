@@ -445,6 +445,9 @@
         if (slider.disabled !== disabled) slider.disabled = disabled;
     }
 
+    const ICON_PLAY = '<svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
+    const ICON_PAUSE = '<svg class="icon" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
+
     function updateControls() {
         const runs = runCount(state.turn);
         const iters = lastIter(state.turn, state.run);
@@ -468,7 +471,8 @@
         document.querySelectorAll('[data-play]').forEach((b) => {
             const playing = b.dataset.play === playback.mode;
             b.classList.toggle('playing', playing);
-            b.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;&#9654;';
+            const icon = playing ? ICON_PAUSE : ICON_PLAY;
+            if (b.dataset.icon !== icon) { b.innerHTML = icon; b.dataset.icon = icon; }
             b.title = playing ? 'Pause' : b.dataset.title;
         });
     }
@@ -691,8 +695,8 @@
         const isTarget = !!target && target.row === row && target.col === col;
         const depth = snap ? snap.depth[i] : -1;
         const rows = [
-            ['Row Idx', row],
-            ['Column Idx', col],
+            ['Row Index', row],
+            ['Column Index', col],
             ['Depth', depth >= 0 ? depth : '–'],
             ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
             ['Boxes in range', boxesInRange(row, col)],

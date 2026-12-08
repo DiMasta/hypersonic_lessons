@@ -15,11 +15,11 @@ target selection and A* searches exactly as the C++ test bot performs them
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
-* Controls (bottom left): a slider with step buttons for the turn, the A* search and
-  the A* iteration, plus a play button for each:
-  * iteration ▶▶ plays the whole animation, every A* iteration of every search and turn;
-  * search ▶▶ jumps search by search, each shown finished;
-  * turn ▶▶ plays the game turn by turn.
+* Controls (bottom left): a slider with step buttons (⏮ ⏭) for the turn, the A* search
+  and the A* iteration, plus a play / pause button (▶) for each:
+  * iteration ▶ plays the whole animation, every A* iteration of every search and turn;
+  * search ▶ jumps search by search, each shown finished;
+  * turn ▶ plays the game turn by turn.
 
 * **☰ Menu** (faint icon in the top left corner, or `M`):
   * *Replay* – paste a CodinGame replay link or pick a bundled replay, and choose

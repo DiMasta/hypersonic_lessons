@@ -66,13 +66,11 @@ html, body {
 
 #controls button.play {
     width: 64px;
-    letter-spacing: -4px;
 }
 
 #controls button.playing {
     background: #fff;
     color: #272e3a;
-    letter-spacing: 0;
 }
 
 #controls button:hover:not(:disabled):not(.playing) {
@@ -330,4 +328,16 @@ html, body {
     padding-top: 6px;
     font-weight: bold;
     border-top: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+#controls button .icon {
+    display: block;
+    width: 24px;
+    height: 24px;
+    margin: auto;
+    fill: currentColor;
+}
+
+#menu .hint:empty {
+    display: none;
 }
