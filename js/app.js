@@ -265,22 +265,41 @@
     }
 
     // ---------------------------------------------------------------- controls
+    const $ = (id) => document.getElementById(id);
+
+    function setSlider(slider, min, max, value) {
+        slider.min = String(min);
+        slider.max = String(max);
+        slider.value = String(value);
+        slider.disabled = max <= min;
+    }
+
     function updateControls() {
         const runs = runCount(state.turn);
-        document.getElementById('turn-value').textContent = `${state.turn + 1} / ${replay.turns.length}`;
-        document.getElementById('run-value').textContent = runs ? `${state.run + 1} / ${runs}` : '–';
-        document.getElementById('iter-value').textContent =
-            runs ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–';
+        const iters = lastIter(state.turn, state.run);
+        $('turn-value').textContent = `${state.turn + 1} / ${replay.turns.length}`;
+        $('run-value').textContent = runs ? `${state.run + 1} / ${runs}` : '–';
+        $('iter-value').textContent = runs ? `${state.iter} / ${iters}` : '–';
+
+        setSlider($('turn-slider'), 1, replay.turns.length, state.turn + 1);
+        setSlider($('run-slider'), 1, Math.max(1, runs), state.run + 1);
+        setSlider($('iter-slider'), 0, iters, state.iter);
 
         const atStart = state.turn === 0 && state.run === 0 && state.iter === 0;
-        const atEnd = state.turn === lastTurn() && state.run >= runs - 1 &&
-            state.iter >= lastIter(state.turn, state.run);
+        const atEnd = state.turn === lastTurn() && state.run >= runs - 1 && state.iter >= iters;
         document.querySelector('[data-action="prev-turn"]').disabled = state.turn === 0;
         document.querySelector('[data-action="next-turn"]').disabled = state.turn === lastTurn();
         document.querySelector('[data-action="prev-run"]').disabled = atStart;
         document.querySelector('[data-action="next-run"]').disabled = state.turn === lastTurn() && state.run >= runs - 1;
         document.querySelector('[data-action="prev-iter"]').disabled = atStart;
         document.querySelector('[data-action="next-iter"]').disabled = atEnd;
+
+        document.querySelectorAll('[data-play]').forEach((b) => {
+            const playing = b.dataset.play === playback.mode;
+            b.classList.toggle('playing', playing);
+            b.innerHTML = playing ? '&#10074;&#10074;' : '&#9654;&#9654;';
+            b.title = playing ? 'Pause' : b.dataset.title;
+        });
     }
 
     function savePng() {
@@ -299,17 +318,115 @@
         'prev-iter': prevIter, 'next-iter': nextIter,
     };
 
+    // ---------------------------------------------------------------- playback
+    // iter: every A* iteration of every search of every turn (the whole animation)
+    // run:  search by search, each shown finished (path found / search exhausted)
+    // turn: turn by turn
+    const playback = { mode: null, timer: null };
+
+    const stepKey = () => `${state.turn}-${state.run}-${state.iter}`;
+
+    function playStep() {
+        const before = stepKey();
+        if (playback.mode === 'iter') {
+            nextIter();
+        } else if (playback.mode === 'run') {
+            if (state.iter < lastIter(state.turn, state.run)) {
+                state.iter = lastIter(state.turn, state.run);
+            } else {
+                nextRun();
+                state.iter = lastIter(state.turn, state.run);
+            }
+        } else if (playback.mode === 'turn') {
+            nextTurn();
+        }
+        if (stepKey() === before) {
+            stop();
+        }
+        render();
+    }
+
+    function speed() {
+        return Number($('speed-slider').value);
+    }
+
+    function schedule() {
+        clearTimeout(playback.timer);
+        playback.timer = setTimeout(() => {
+            playStep();
+            if (playback.mode) schedule();
+        }, 1000 / speed());
+    }
+
+    function play(mode) {
+        playback.mode = mode;
+        schedule();
+        render();
+    }
+
+    function stop() {
+        clearTimeout(playback.timer);
+        playback.mode = null;
+    }
+
+    function togglePlay(mode) {
+        if (playback.mode === mode) {
+            stop();
+            render();
+        } else {
+            play(mode);
+        }
+    }
+
+    function updateSpeedLabel() {
+        $('speed-value').textContent = `${speed()}/s`;
+    }
+
+    // ---------------------------------------------------------------- input
     function bindControls() {
-        document.getElementById('controls').addEventListener('click', (e) => {
+        document.querySelectorAll('[data-play]').forEach((b) => { b.dataset.title = b.title; });
+        updateSpeedLabel();
+
+        $('controls').addEventListener('click', (e) => {
             const button = e.target.closest('button');
-            if (!button) return;
+            if (!button || button.disabled) return;
+            if (button.dataset.play) { togglePlay(button.dataset.play); return; }
             const action = button.dataset.action;
             if (action === 'save') { savePng(); return; }
+            stop();
             actions[action]();
             render();
         });
 
+        $('turn-slider').addEventListener('input', (e) => {
+            stop();
+            state.turn = Number(e.target.value) - 1;
+            state.run = 0;
+            state.iter = 0;
+            render();
+        });
+        $('run-slider').addEventListener('input', (e) => {
+            stop();
+            state.run = Number(e.target.value) - 1;
+            state.iter = 0;
+            render();
+        });
+        $('iter-slider').addEventListener('input', (e) => {
+            stop();
+            state.iter = Number(e.target.value);
+            render();
+        });
+        $('speed-slider').addEventListener('input', () => {
+            updateSpeedLabel();
+            if (playback.mode) schedule();
+        });
+
         window.addEventListener('keydown', (e) => {
+            if (e.key === ' ') {
+                e.preventDefault();
+                togglePlay('iter');
+                return;
+            }
             let action = null;
             if (e.key === 'ArrowRight') action = e.shiftKey ? 'next-run' : 'next-iter';
             else if (e.key === 'ArrowLeft') action = e.shiftKey ? 'prev-run' : 'prev-iter';
@@ -317,6 +434,7 @@
             else if (e.key === 'PageUp') action = 'prev-turn';
             if (!action) return;
             e.preventDefault();
+            stop();
             actions[action]();
             render();
         });

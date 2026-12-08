@@ -10,26 +10,38 @@
     <div id="stage">
         <canvas id="view" width="1920" height="1080"></canvas>
         <div id="controls">
-            <div class="row">
-                <span class="label">Turn</span>
-                <button data-action="prev-turn" title="Previous turn (PageUp)">&#9664;</button>
-                <span class="value" id="turn-value"></span>
-                <button data-action="next-turn" title="Next turn (PageDown)">&#9654;</button>
+            <div class="group">
+                <div class="head"><span>Turn</span><span class="value" id="turn-value"></span></div>
+                <div class="row">
+                    <button data-action="prev-turn" title="Previous turn (PageUp)">&#9664;</button>
+                    <input type="range" id="turn-slider" min="1" max="1" value="1" title="Turn">
+                    <button data-action="next-turn" title="Next turn (PageDown)">&#9654;</button>
+                    <button data-play="turn" class="play" title="Play turn by turn">&#9654;&#9654;</button>
+                </div>
             </div>
-            <div class="row">
-                <span class="label">A* search</span>
-                <button data-action="prev-run" title="Previous A* search (Shift+Left)">&#9664;</button>
-                <span class="value" id="run-value"></span>
-                <button data-action="next-run" title="Next A* search (Shift+Right)">&#9654;</button>
+            <div class="group">
+                <div class="head"><span>A* search</span><span class="value" id="run-value"></span></div>
+                <div class="row">
+                    <button data-action="prev-run" title="Previous A* search (Shift+Left)">&#9664;</button>
+                    <input type="range" id="run-slider" min="1" max="1" value="1" title="A* search">
+                    <button data-action="next-run" title="Next A* search (Shift+Right)">&#9654;</button>
+                    <button data-play="run" class="play" title="Play search by search (each one finished)">&#9654;&#9654;</button>
+                </div>
             </div>
-            <div class="row">
-                <span class="label">Iteration</span>
-                <button data-action="prev-iter" title="Previous A* iteration (Left)">&#9664;</button>
-                <span class="value" id="iter-value"></span>
-                <button data-action="next-iter" title="Next A* iteration (Right)">&#9654;</button>
+            <div class="group">
+                <div class="head"><span>Iteration</span><span class="value" id="iter-value"></span></div>
+                <div class="row">
+                    <button data-action="prev-iter" title="Previous A* iteration (Left)">&#9664;</button>
+                    <input type="range" id="iter-slider" min="0" max="0" value="0" title="Iteration">
+                    <button data-action="next-iter" title="Next A* iteration (Right)">&#9654;</button>
+                    <button data-play="iter" class="play" title="Play the whole animation (Space)">&#9654;&#9654;</button>
+                </div>
             </div>
-            <div class="row">
-                <button data-action="save" class="wide" title="Download the current frame as a 1920x1080 PNG">Save PNG</button>
+            <div class="row footer">
+                <span class="speed-label">Speed</span>
+                <input type="range" id="speed-slider" min="1" max="60" value="8" title="Playback speed (steps per second)">
+                <span class="speed-value" id="speed-value"></span>
+                <button data-action="save" class="save" title="Download the current frame as a 1920x1080 PNG">Save PNG</button>
             </div>
         </div>
     </div>

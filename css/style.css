@@ -24,53 +24,125 @@ html, body {
 #controls {
     position: absolute;
     left: 46px;
-    bottom: 46px;
+    bottom: 40px;
     width: 554px;
     font-family: Arial, Helvetica, sans-serif;
     color: #fff;
     user-select: none;
 }
 
-#controls .row {
-    display: flex;
-    align-items: center;
-    height: 64px;
-    gap: 12px;
+#controls .group {
+    margin-bottom: 14px;
 }
 
-#controls .label {
-    width: 170px;
-    font-size: 26px;
+#controls .head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 24px;
+    margin-bottom: 6px;
 }
 
 #controls .value {
-    flex: 1;
-    text-align: center;
-    font-size: 26px;
     font-variant-numeric: tabular-nums;
 }
 
+#controls .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
 #controls button {
-    width: 72px;
-    height: 50px;
-    font-size: 22px;
+    flex: none;
+    width: 50px;
+    height: 42px;
+    padding: 0;
+    font-size: 18px;
     color: #fff;
     background: transparent;
     border: 2px solid #fff;
     cursor: pointer;
 }
 
-#controls button:hover {
+#controls button.play {
+    width: 64px;
+    letter-spacing: -4px;
+}
+
+#controls button.playing {
+    background: #fff;
+    color: #272e3a;
+    letter-spacing: 0;
+}
+
+#controls button:hover:not(:disabled):not(.playing) {
     background: rgba(255, 255, 255, 0.15);
 }
 
 #controls button:disabled {
     opacity: 0.3;
     cursor: default;
-    background: transparent;
 }
 
-#controls button.wide {
-    width: 100%;
+#controls .footer {
+    margin-top: 22px;
+}
+
+#controls .speed-label {
     font-size: 24px;
+}
+
+#controls .speed-value {
+    width: 64px;
+    font-size: 22px;
+    font-variant-numeric: tabular-nums;
+}
+
+#controls button.save {
+    width: 150px;
+    font-size: 22px;
+}
+
+/* Range sliders */
+#controls input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+#controls input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.6);
+}
+
+#controls input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px;
+    height: 22px;
+    margin-top: -9px;
+    border-radius: 50%;
+    background: #fff;
+}
+
+#controls input[type="range"]::-moz-range-track {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.6);
+}
+
+#controls input[type="range"]::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: #fff;
+}
+
+#controls input[type="range"]:disabled {
+    opacity: 0.3;
+    cursor: default;
 }

@@ -10,9 +10,16 @@ target selection and A* searches exactly as the C++ test bot performs them
 
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search.
-* Controls (bottom left): turn, A* search and A* iteration; *Save PNG* downloads
-  the current frame at 1920×1080.
-* Keyboard: `←`/`→` iteration, `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
+* Controls (bottom left): a slider with step buttons for the turn, the A* search and
+  the A* iteration, plus a play button for each:
+  * iteration ▶▶ plays the whole animation, every A* iteration of every search and turn;
+  * search ▶▶ jumps search by search, each shown finished;
+  * turn ▶▶ plays the game turn by turn.
+
+  *Speed* sets the playback rate (steps per second); *Save PNG* downloads the current
+  frame at 1920×1080.
+* Keyboard: `Space` play/pause the animation, `←`/`→` iteration,
+  `Shift+←`/`Shift+→` A* search, `PageUp`/`PageDown` turn.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
 * `?replay=<gameId>` loads `data/<gameId>.json` (default `938969221`).
 
