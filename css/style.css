@@ -21,13 +21,30 @@ html, body {
     height: 1080px;
 }
 
-#controls {
+/* Steps window: sliders, step buttons and play buttons (HTML, not part of the saved PNG) */
+#steps {
     position: absolute;
-    left: 46px;
-    bottom: 40px;
-    width: 554px;
+    left: 10px;
+    bottom: 10px;
+    width: 600px;
+    padding: 0 28px 14px;
     font-family: Arial, Helvetica, sans-serif;
     color: #fff;
+    background: #272e3a;
+    border: 2px solid #fff;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    z-index: 9;
+}
+
+#steps[hidden] {
+    display: none;
+}
+
+#steps .menu-head {
+    margin-bottom: 16px;
+}
+
+#controls {
     user-select: none;
 }
 
@@ -152,7 +169,8 @@ html, body {
 
 /* Menu button (top left) and menu window */
 /* Discreet menu button in the top left corner: barely visible until hovered */
-#menu-button {
+#menu-button,
+#steps-button {
     position: absolute;
     left: 10px;
     top: 10px;
@@ -169,8 +187,22 @@ html, body {
     transition: opacity 0.2s;
 }
 
+#steps-button {
+    left: 58px;
+}
+
+#steps-button .icon {
+    display: block;
+    width: 28px;
+    height: 28px;
+    margin: auto;
+    fill: currentColor;
+}
+
 #menu-button:hover,
-#menu-button.open {
+#menu-button.open,
+#steps-button:hover,
+#steps-button.open {
     opacity: 1;
 }
 
@@ -193,7 +225,8 @@ html, body {
     display: none;
 }
 
-#menu .menu-head {
+#menu .menu-head,
+#steps .menu-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -203,7 +236,8 @@ html, body {
     border-bottom: 2px solid rgba(255, 255, 255, 0.3);
 }
 
-#menu-close {
+#menu-close,
+#steps-close {
     width: 48px;
     height: 48px;
     font-size: 24px;

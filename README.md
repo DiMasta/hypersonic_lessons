@@ -5,8 +5,11 @@ Interactive visualizations for the CodinGame game **Hypersonic**.
 ## A* visualization
 
 `index.html` replays a CodinGame match and, for every turn, steps through the
-target selection and A* searches exactly as the C++ test bot performs them
-(the JS port in `js/core.js` reproduces `std::priority_queue` tie-breaking).
+target selection and A* searches exactly as the lesson bot `bots/wood1/main.cpp`
+performs them (the JS port in `js/core.js` reproduces `std::priority_queue`
+tie-breaking, and matches the C++ on every A* call of the bundled replays).
+
+The board on the right:
 
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
@@ -15,25 +18,45 @@ target selection and A* searches exactly as the C++ test bot performs them
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
-* Controls (bottom left): a slider with step buttons (⏮ ⏭) for the turn, the A* search
-  and the A* iteration, plus a play / pause button (▶) for each:
+
+The panel on the left (drawn on the canvas, so it is part of the saved PNG):
+
+* the current **turn**, **A* search** and **iteration**;
+* the **best target** found so far, on one line: cell `(row, col)`, boxes in range,
+  distance;
+* the **search tree**: every cell the search has reached, under the cell it was reached
+  from (its parent), coloured like the board, with the target ringed in red. Depth grows
+  downwards, or to the right when that fits better;
+* the **queue**: the frontier priority queue in the order the entries will be popped
+  (▶ = next), with each entry's priority `f = g + h` (depth + Manhattan distance).
+  Outdated copies – left behind when a cell got a better priority, or whose cell was
+  already expanded – are crossed out; popping one is an iteration that skips it.
+
+Hovering a queue entry or a tree node outlines its cell on the board, and hovering a
+board cell highlights its tree node and queue entries.
+
+* Hovering a cell (on the board, in the tree or in the queue) turns its row and column
+  indices on the board's edges red and shows a tooltip: row / column index, depth,
+  heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
+  A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
+  (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
+  cell to the target is drawn as a red line. A left click hides the tooltip and the
+  line, the next click shows them again.
+* **Steps** window (faint slider icon in the top left corner, or `S`): a slider with
+  step buttons (⏮ ⏭) for the turn, the A* search and the A* iteration, plus a
+  play / pause button (▶) for each:
   * iteration ▶ plays the whole animation, every A* iteration of every search and turn;
   * search ▶ jumps search by search, each shown finished;
   * turn ▶ plays the game turn by turn.
-
 * **☰ Menu** (faint icon in the top left corner, or `M`):
-  * *Replay* – paste a CodinGame replay link or pick a bundled replay, and choose
+  * *Replay* – paste a CodinGame replay link or pick a replay from the list, and choose
     *My player*, the player whose bot logic is visualized;
   * *Playback* – speed in steps per second;
-  * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the HTML
-    controls, menu and tooltip).
-* Hovering a cell turns its row and column indices on the board's edges red and shows its row / column index, depth, heuristic (Manhattan distance
-  to the target), boxes in range (empty cells) and A* flags (frontier, visited, on path, target), plus the bomb
-  (timer, range) and player (bombs left, range) on it. A left click hides
-  the tooltip, the next click shows it again. For frontier and visited cells the
-  Manhattan path from the cell to the target is drawn as a red line.
+  * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
+    windows and the tooltip).
 * Keyboard: `←`/`→` previous / next A* iteration, `↑`/`↓` previous / next A* search,
-  `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn).
+  `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
+  `S` Steps window, `M` menu, `Esc` closes them.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
   default `938969221`), `?player=<id>` selects *My player*.

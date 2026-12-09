@@ -18,6 +18,14 @@
         [FLAG_PATH]: 'rgba(40, 210, 80, 0.65)',
     };
     const TARGET_COLOR = 'rgba(235, 40, 40, 0.65)';
+    // Opaque versions of the flag colours for the search tree and the queue
+    const NODE_COLORS = {
+        [FLAG_VISITED]: '#3484ff',
+        [FLAG_FRONTIER]: '#ffc400',
+        [FLAG_PATH]: '#28d250',
+    };
+    const TARGET_RING = '#ff3030';
+    const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
@@ -53,15 +61,14 @@
         const id = params.get('replay') || DEFAULT_REPLAY;
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
             'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
-        const [index, saved] = await Promise.all([
+        // the saved replays come from the worker: listed when they arrive, the page does not wait
+        const savedList = fetchSavedReplays();
+        const [index] = await Promise.all([
             fetchJson('data/index.json').catch(() => null),
-            fetchSavedReplays(),
             ...names.map(loadImage),
         ]);
         replayLists.bundled = index || [];
         replayLists.bundledLoaded = !!index;
-        replayLists.database = !!saved;
-        replayLists.saved = saved || [];
 
         let result = null;
         let loadError = null;
@@ -81,6 +88,10 @@
             showLoadError(id, loadError);
             toggleMenu(true);
         }
+        const saved = await savedList;
+        replayLists.database = !!saved;
+        replayLists.saved = saved || [];
+        showReplayInList(replayId);
     }
 
     async function fetchJson(url) {
@@ -344,42 +355,216 @@
         }
     }
 
-    function drawBestTarget(best) {
-        const left = 46, right = 600, split = 322;
-        const top = 404, rowH = 90;
-        ctx.textAlign = 'center';
+    // ---------------------------------------------------------------- left panel
+    // Everything on the left is drawn on the canvas, so it is part of the saved PNG.
+    const PANEL_LEFT = 30;
+    const PANEL_RIGHT = PANEL_WIDTH - 30;
+    const TREE_BOX = { x: PANEL_LEFT, y: 236, w: 400, h: 820 };
+    const QUEUE_BOX = { x: 452, y: 236, w: PANEL_RIGHT - 452, h: 820 };
+
+    // Areas of the panel that stand for a board cell (queue entries, tree nodes), for hovering
+    let hitboxes = [];
+
+    const cellLabel = (row, col) => `(${row}, ${col})`;
+    const isHovered = (row, col) => !!hover && hover.row === row && hover.col === col;
+
+    function panelText(text, x, y, size, color, weight = '', align = 'left') {
+        ctx.font = `${weight} ${size}px ${FONT}`;
+        ctx.fillStyle = color;
+        ctx.textAlign = align;
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 32px Arial, Helvetica, sans-serif';
-        ctx.fillText('Best Target', (left + right) / 2, 362);
+        ctx.fillText(text, x, y);
+        return ctx.measureText(text).width;
+    }
 
-        const hasBest = best && best.target;
-        const rows = [
-            ['Boxes in range', hasBest ? String(best.boxes) : ''],
-            ['Distance to cell', hasBest ? String(best.distance) : ''],
-            ['Target Cell', hasBest ? `(${best.target.col}, ${best.target.row})` : ''],
+    // Turn, A* search and iteration of the step on screen
+    function drawStepIndicator() {
+        const runs = runCount(state.turn);
+        const items = [
+            ['TURN', `${state.turn + 1} / ${replay.turns.length}`],
+            ['A* SEARCH', runs ? `${state.run + 1} / ${runs}` : '–'],
+            ['ITERATION', runs ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
-
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(left, top, right - left, rowH * rows.length);
-        for (let i = 1; i < rows.length; ++i) {
-            ctx.beginPath();
-            ctx.moveTo(left, top + rowH * i);
-            ctx.lineTo(right, top + rowH * i);
-            ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.moveTo(split, top);
-        ctx.lineTo(split, top + rowH * rows.length);
-        ctx.stroke();
-
-        ctx.font = '30px Arial, Helvetica, sans-serif';
-        rows.forEach(([label, value], i) => {
-            const y = top + rowH * i + rowH / 2 + 1;
-            ctx.fillText(label, (left + split) / 2, y);
-            ctx.fillText(value, (split + right) / 2, y);
+        const colW = (PANEL_RIGHT - PANEL_LEFT) / items.length;
+        items.forEach(([label, value], k) => {
+            const x = PANEL_LEFT + colW * k;
+            panelText(label, x, 82, 19, 'rgba(255, 255, 255, 0.6)', 'bold');
+            panelText(value, x, 120, 36, '#ffffff', 'bold');
         });
+    }
+
+    // Best target known at this step, on one line
+    function drawBestTarget(best) {
+        const y = 182;
+        let x = PANEL_LEFT;
+        x += panelText('Best target', x, y, 25, '#ffffff', 'bold') + 16;
+        if (!best || !best.target) {
+            panelText('–', x, y, 25, '#ffffff');
+        } else {
+            const boxes = `${best.boxes} ${best.boxes === 1 ? 'box' : 'boxes'}`;
+            panelText(`${cellLabel(best.target.row, best.target.col)} · ${boxes} · distance ${best.distance}`,
+                x, y, 25, '#ffffff');
+        }
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.fillRect(PANEL_LEFT, 210, PANEL_RIGHT - PANEL_LEFT, 2);
+    }
+
+    function sectionTitle(text, box) {
+        panelText(text, box.x, box.y + 12, 22, '#ffffff', 'bold');
+    }
+
+    // The frontier priority queue, in the order the entries will be popped (next one on top)
+    function drawQueue(snapshot) {
+        const box = QUEUE_BOX;
+        sectionTitle('Queue', box);
+        panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
+        panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)', '', 'right');
+        const entries = snapshot ? snapshot.queue : [];
+        const top = box.y + 64;
+        const avail = box.y + box.h - top;
+        if (!entries.length) {
+            panelText('empty', box.x + 26, top + 18, 20, 'rgba(255, 255, 255, 0.5)');
+            return;
+        }
+        const rowH = Math.max(22, Math.min(40, Math.floor(avail / entries.length)));
+        const fits = Math.floor(avail / rowH);
+        const shown = entries.length > fits ? fits - 1 : entries.length;
+        const size = Math.round(Math.min(24, rowH * 0.62));
+        for (let k = 0; k < shown; ++k) {
+            const e = entries[k];
+            const y = top + rowH * k;
+            const h = rowH - 4;
+            ctx.fillStyle = e.outdated ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 196, 0, 0.85)';
+            ctx.fillRect(box.x + 22, y, box.w - 22, h);
+            if (isHovered(e.row, e.col)) {
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#ffffff';
+                ctx.strokeRect(box.x + 22.5, y + 0.5, box.w - 23, h - 1);
+            }
+            const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
+            const cy = y + h / 2 + 1;
+            const w = panelText(cellLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
+            panelText(String(e.f), box.x + box.w - 8, cy, size, color, 'bold', 'right');
+            if (e.outdated) {   // skipped when popped: crossed out
+                ctx.fillStyle = color;
+                ctx.fillRect(box.x + 28, cy - 1, w + 4, 2);
+            }
+            if (k === 0) {      // next to be popped
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.moveTo(box.x + 2, cy - 9);
+                ctx.lineTo(box.x + 16, cy);
+                ctx.lineTo(box.x + 2, cy + 9);
+                ctx.fill();
+            }
+            hitboxes.push({ x: box.x, y, w: box.w, h, row: e.row, col: e.col });
+        }
+        if (shown < entries.length) {
+            panelText(`+ ${entries.length - shown} more`, box.x + 30, top + rowH * shown + rowH / 2, size,
+                'rgba(255, 255, 255, 0.7)');
+        }
+    }
+
+    // The search tree: every cell the search reached, under the cell it was reached from (parent)
+    function drawTree(snapshot, target) {
+        const box = TREE_BOX;
+        sectionTitle('Search tree', box);
+        if (!snapshot) return;
+        const area = { x: box.x, y: box.y + 34, w: box.w, h: box.h - 34 };
+
+        const children = new Map();
+        for (let i = 0; i < snapshot.parent.length; ++i) {
+            const p = snapshot.parent[i];
+            if (p < 0 || snapshot.depth[i] < 0) continue;
+            if (!children.has(p)) children.set(p, []);
+            children.get(p).push(i);
+        }
+        for (const list of children.values()) list.sort((a, b) => snapshot.linked[a] - snapshot.linked[b]);
+
+        // tidy layout: leaves side by side, every parent centred over its children
+        const root = snapshot.source.row * WIDTH + snapshot.source.col;
+        const pos = new Map();
+        let leaves = 0;
+        let levels = 0;
+        const place = (i, level) => {
+            levels = Math.max(levels, level + 1);
+            const kids = children.get(i) || [];
+            if (!kids.length) {
+                pos.set(i, { across: leaves++, level });
+                return;
+            }
+            for (const k of kids) place(k, level + 1);
+            const first = pos.get(kids[0]).across, last = pos.get(kids[kids.length - 1]).across;
+            pos.set(i, { across: (first + last) / 2, level });
+        };
+        place(root, 0);
+
+        // depth downwards or to the right, whichever gives bigger nodes
+        const vertical = Math.min(area.w / leaves, area.h / levels) >= Math.min(area.h / leaves, area.w / levels);
+        const acrossLen = vertical ? area.w : area.h;
+        const levelLen = vertical ? area.h : area.w;
+        const acrossStep = Math.min(acrossLen / leaves, 96);
+        const levelStep = Math.min(levelLen / levels, 96);
+        const radius = Math.max(3, Math.min(26, Math.min(acrossStep, levelStep) * 0.42));
+        const acrossStart = (acrossLen - acrossStep * leaves) / 2;
+        const xy = (i) => {
+            const { across, level } = pos.get(i);
+            const a = acrossStart + (across + 0.5) * acrossStep;
+            const l = (level + 0.5) * levelStep;
+            return vertical ? [area.x + a, area.y + l] : [area.x + l, area.y + a];
+        };
+
+        // edges
+        ctx.lineCap = 'round';
+        for (const [p, kids] of children) {
+            if (!pos.has(p)) continue;
+            const [px, py] = xy(p);
+            for (const k of kids) {
+                const [kx, ky] = xy(k);
+                const path = snapshot.onPath[p] && snapshot.onPath[k];
+                ctx.strokeStyle = path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
+                ctx.lineWidth = path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(kx, ky);
+                ctx.stroke();
+            }
+        }
+
+        // nodes
+        const size = Math.round(radius * 0.66);
+        for (const i of pos.keys()) {
+            const row = Math.floor(i / WIDTH), col = i % WIDTH;
+            const [x, y] = xy(i);
+            const flag = snapshot.flags[i];
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = NODE_COLORS[flag] || '#888888';
+            ctx.fill();
+            const isTarget = target && target.row === row && target.col === col;
+            if (isTarget || isHovered(row, col)) {
+                ctx.lineWidth = Math.max(3, radius * 0.22);
+                ctx.strokeStyle = isHovered(row, col) ? '#ffffff' : TARGET_RING;
+                ctx.beginPath();
+                ctx.arc(x, y, radius + ctx.lineWidth / 2, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            if (size >= 12) {   // smaller nodes: the cell shows on hover
+                panelText(`${row},${col}`, x, y + 1, size, flag === FLAG_VISITED ? '#ffffff' : '#1b1f27', 'bold', 'center');
+            }
+            const hit = Math.max(radius, 8);
+            hitboxes.push({ x: x - hit, y: y - hit, w: hit * 2, h: hit * 2, row, col });
+        }
+    }
+
+    // Outline of the board cell hovered in the queue or the tree
+    function drawCellHighlight(cell) {
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = '#000000';
+        ctx.strokeRect(cellX(cell.col) + 4, cellY(cell.row) + 4, CELL - 8, CELL - 8);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeRect(cellX(cell.col) + 4, cellY(cell.row) + 4, CELL - 8, CELL - 8);
     }
 
     // Manhattan path (horizontal, then vertical) from the hovered cell to the A* target
@@ -427,8 +612,14 @@
         view.target = run ? run.target : null;
 
         drawBoard(turn, info, snapshot, view.target, run ? run.boxesInRange : 0);
+        hitboxes = [];
+        drawStepIndicator();
         drawBestTarget(best);
-        if (hover && view.target && snapshot) {
+        drawTree(snapshot, view.target);
+        drawQueue(snapshot);
+        if (hover && hover.fromPanel) drawCellHighlight(hover);
+        // the Manhattan line is shown and hidden together with the tooltip (left click)
+        if (hover && tooltipEnabled && view.target && snapshot) {
             const i = hover.row * WIDTH + hover.col;
             if (snapshot.inFrontier[i] || snapshot.visited[i]) drawManhattanLine(hover, view.target);
         }
@@ -587,19 +778,24 @@
             const rect = canvas.getBoundingClientRect();
             const x = (e.clientX - rect.left) * (1920 / rect.width);
             const y = (e.clientY - rect.top) * (1080 / rect.height);
-            const col = Math.floor((x - BOARD_X) / CELL);
-            const row = Math.floor((y - BOARD_Y) / CELL);
             const prev = hover;
-            hover = (row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) ? { row, col, x, y } : null;
+            if (x < PANEL_WIDTH) {
+                const hit = hitboxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+                hover = hit ? { row: hit.row, col: hit.col, x, y, fromPanel: true } : null;
+            } else {
+                const col = Math.floor((x - BOARD_X) / CELL);
+                const row = Math.floor((y - BOARD_Y) / CELL);
+                hover = (row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) ? { row, col, x, y } : null;
+            }
             const changed = !prev !== !hover || (prev && hover && (prev.row !== hover.row || prev.col !== hover.col));
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
-        // left click hides the tooltip, the next one shows it again
+        // left click hides the tooltip and the Manhattan line, the next one shows them again
         canvas.addEventListener('click', (e) => {
             if (e.button !== 0) return;
             tooltipEnabled = !tooltipEnabled;
-            updateTooltip();
+            render();
         });
 
         $('turn-slider').addEventListener('input', (e) => {
@@ -624,11 +820,12 @@
         bindMenu();
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { toggleMenu(false); return; }
+            if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); return; }
             // leave typing / choosing in the menu's fields alone
             const t = e.target;
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range')) return;
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
+            if (e.key === 's' || e.key === 'S') { toggleSteps(); return; }
             let action = null;
             if (e.key === 'ArrowRight') action = 'next-iter';
             else if (e.key === 'ArrowLeft') action = 'prev-iter';
@@ -702,6 +899,7 @@
             ['Column Index', col],
             ['Depth', depth >= 0 ? depth : '–'],
             ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
+            ['Priority', target && depth >= 0 ? depth + Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
             ['Boxes in range', boxesInRange(row, col)],
             ['Frontier', yes(snap && snap.inFrontier[i])],
             ['Visited', yes(snap && snap.visited[i])],
@@ -726,11 +924,21 @@
         tooltip.innerHTML = html;
         tooltip.hidden = false;
 
-        // keep the tooltip on the stage: flip to the left/top of the cursor near the edges
+        // keep the tooltip on the stage: flip to the left/top near the edges. For a queue entry
+        // or tree node it goes next to the board cell, so it does not cover the panel.
         const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
-        let left = hover.x + 24, top = hover.y + 24;
-        if (left + w > 1910) left = hover.x - 24 - w;
-        if (top + h > 1070) top = hover.y - 24 - h;
+        let left, top;
+        if (hover.fromPanel) {
+            left = cellX(col) + CELL + 12;
+            top = cellY(row);
+            if (left + w > 1910) left = cellX(col) - 12 - w;
+            if (top + h > 1070) top = 1070 - h;
+        } else {
+            left = hover.x + 24;
+            top = hover.y + 24;
+            if (left + w > 1910) left = hover.x - 24 - w;
+            if (top + h > 1070) top = hover.y - 24 - h;
+        }
         tooltip.style.left = `${left}px`;
         tooltip.style.top = `${top}px`;
     }
@@ -741,6 +949,14 @@
         const show = open === undefined ? menu.hidden : open;
         menu.hidden = !show;
         $('menu-button').classList.toggle('open', show);
+    }
+
+    // Window with the step sliders and buttons
+    function toggleSteps(open) {
+        const steps = $('steps');
+        const show = open === undefined ? steps.hidden : open;
+        steps.hidden = !show;
+        $('steps-button').classList.toggle('open', show);
     }
 
     function setStatus(text, isError) {
@@ -800,6 +1016,8 @@
         });
 
         $('save-png').addEventListener('click', savePng);
+        $('steps-button').addEventListener('click', () => toggleSteps());
+        $('steps-close').addEventListener('click', () => toggleSteps(false));
 
         $('speed-slider').addEventListener('input', () => {
             updateSpeedLabel();

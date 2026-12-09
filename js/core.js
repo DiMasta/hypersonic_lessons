@@ -1,4 +1,4 @@
-// Port of the C++ test bot (main.cpp): board parsing, target selection and A*.
+// Port of the lesson bot (bots/wood1/main.cpp): board parsing, target selection and A*.
 // The priority queue reproduces std::priority_queue (push_heap / pop_heap) so that
 // ties between equal heuristic values are broken exactly as in the C++ bot.
 (function (root) {
@@ -113,10 +113,26 @@
     // Flags per cell: 0 none, 1 visited, 2 frontier, 3 on shortest path (debugBoard priority: P > F > V)
     const FLAG_NONE = 0, FLAG_VISITED = 1, FLAG_FRONTIER = 2, FLAG_PATH = 3;
 
+    /** Entries of a std::priority_queue heap in the order pop() returns them. */
+    function popOrder(heap) {
+        const queue = new PriorityQueue();
+        queue.c = heap.slice();
+        const order = [];
+        while (queue.size > 0) {
+            order.push(queue.top());
+            queue.pop();
+        }
+        return order;
+    }
+
     /**
      * Runs aStar() of the bot. When `stopAt` is a number, returns the snapshot that the
      * DEBUG_BOARD print would show at the start of loop iteration `stopAt`; snapshot
      * index == iterations is the final state (the path print, or the exhausted search).
+     *
+     * A frontier cell reached again by a shorter path gets a new, better copy in the
+     * queue (std::priority_queue cannot change a priority); the outdated copy is skipped
+     * when it is popped, which still counts as a loop iteration.
      */
     function aStar(chars, source, target, stopAt) {
         const visited = new Uint8Array(HEIGHT * WIDTH);
@@ -124,27 +140,40 @@
         const onPath = new Uint8Array(HEIGHT * WIDTH);
         const depth = new Int32Array(HEIGHT * WIDTH).fill(-1);
         const parent = new Int32Array(HEIGHT * WIDTH).fill(-1);
+        const linked = new Int32Array(HEIGHT * WIDTH).fill(-1);   // when the parent was set (child order in the tree)
         const idx = (r, c) => r * WIDTH + c;
+        const heuristic = (i) => manhattan(Math.floor(i / WIDTH), i % WIDTH, target.row, target.col);
 
         let pathLength = -1;
         let iterations = 0;
-        let current = null;
+        let links = 0;
+        let current = null;      // cell popped by the last iteration ({ row, col, outdated })
+
+        const frontier = new PriorityQueue();
 
         const snapshot = (final) => {
             const flags = new Uint8Array(HEIGHT * WIDTH);
             for (let i = 0; i < flags.length; ++i) {
                 flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
             }
+            // queue entries in pop order; outdated: the cell was expanded already or has a better copy
+            const queue = popOrder(frontier.c).map(({ r, c, h }) => {
+                const i = idx(r, c);
+                return { row: r, col: c, f: h, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
+            });
             return {
                 flags,
                 visited: Uint8Array.from(visited),
                 inFrontier: Uint8Array.from(inFrontier),
                 onPath: Uint8Array.from(onPath),
-                depth: Array.from(depth), iterations, pathLength, final, current,
+                depth: Array.from(depth),
+                parent: Array.from(parent),
+                linked: Array.from(linked),
+                queue, iterations, pathLength, final, current,
+                source: { row: source.row, col: source.col },
             };
         };
 
-        const frontier = new PriorityQueue();
         frontier.push({ r: source.row, c: source.col, h: manhattan(source.row, source.col, target.row, target.col) });
         inFrontier[idx(source.row, source.col)] = 1;
         depth[idx(source.row, source.col)] = 0;
@@ -155,8 +184,13 @@
 
             const cur = frontier.top();
             const ci = idx(cur.r, cur.c);
-            current = { row: cur.r, col: cur.c };
             frontier.pop();
+
+            if (visited[ci]) {
+                current = { row: cur.r, col: cur.c, outdated: true };
+                continue;   // outdated copy: this cell was already expanded with a smaller depth
+            }
+            current = { row: cur.r, col: cur.c, outdated: false };
             visited[ci] = 1;
             inFrontier[ci] = 0;
 
@@ -174,11 +208,15 @@
                 const nr = cur.r + dr, nc = cur.c + dc;
                 if (!isValid(nr, nc)) continue;
                 const ni = idx(nr, nc);
-                if (walkable(chars[nr][nc]) && !inFrontier[ni] && !visited[ni]) {
+                const newDepth = depth[ci] + 1;
+                // a frontier cell may be updated if we found a shorter way to it
+                const shorterPath = !inFrontier[ni] || newDepth < depth[ni];
+                if (walkable(chars[nr][nc]) && !visited[ni] && shorterPath) {
                     inFrontier[ni] = 1;
                     parent[ni] = ci;
-                    depth[ni] = depth[ci] + 1;
-                    const h = depth[ci] + manhattan(nr, nc, target.row, target.col);
+                    linked[ni] = links++;
+                    depth[ni] = newDepth;
+                    const h = newDepth + manhattan(nr, nc, target.row, target.col);
                     frontier.push({ r: nr, c: nc, h });
                 }
             }
