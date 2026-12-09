@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=19">
+    <link rel="stylesheet" href="css/style.css?v=20">
 </head>
 <body>
     <div id="stage">
@@ -33,6 +33,24 @@
                     <select id="player-select"></select>
                 </div>
                 <div class="hint" id="replay-status"></div>
+            </section>
+            <section>
+                <h3>View</h3>
+                <div class="field">
+                    <label for="show-tree">Search tree</label>
+                    <input type="checkbox" id="show-tree" title="Show the search tree (T)">
+                </div>
+                <div class="field">
+                    <label for="show-queue">Queue</label>
+                    <input type="checkbox" id="show-queue" title="Show the priority queue (Q)">
+                </div>
+                <div class="field">
+                    <label for="tree-layout">Tree layout</label>
+                    <select id="tree-layout" title="Search tree layout (L)">
+                        <option value="vertical">Vertical – depth downwards</option>
+                        <option value="horizontal">Horizontal – depth to the right</option>
+                    </select>
+                </div>
             </section>
             <section>
                 <h3>Playback</h3>
@@ -84,9 +102,9 @@
             </div>
         </div>
     </div>
-    <script src="js/config.js?v=19"></script>
-    <script src="js/core.js?v=19"></script>
-    <script src="js/replay.js?v=19"></script>
-    <script src="js/app.js?v=19"></script>
+    <script src="js/config.js?v=20"></script>
+    <script src="js/core.js?v=20"></script>
+    <script src="js/replay.js?v=20"></script>
+    <script src="js/app.js?v=20"></script>
 </body>
 </html>

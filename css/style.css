@@ -375,3 +375,11 @@ html, body {
 #menu .hint:empty {
     display: none;
 }
+
+#menu input[type="checkbox"] {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    accent-color: #3484ff;
+    cursor: pointer;
+}

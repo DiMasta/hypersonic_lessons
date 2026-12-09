@@ -362,6 +362,32 @@
     const TREE_BOX = { x: PANEL_LEFT, y: 236, w: 400, h: 820 };
     const QUEUE_BOX = { x: 452, y: 236, w: PANEL_RIGHT - 452, h: 820 };
 
+    // View options (menu → View), remembered by the browser
+    const viewOptions = { tree: true, queue: true, treeLayout: 'vertical' };
+    try {
+        Object.assign(viewOptions, JSON.parse(localStorage.getItem('hs-view') || '{}'));
+    } catch (err) {
+        // no storage: defaults
+    }
+
+    function setViewOption(key, value) {
+        viewOptions[key] = value;
+        try {
+            localStorage.setItem('hs-view', JSON.stringify(viewOptions));
+        } catch (err) {
+            // not remembered
+        }
+        syncViewInputs();
+        if (hover && hover.fromPanel) hover = null;
+        render();
+    }
+
+    function syncViewInputs() {
+        $('show-tree').checked = viewOptions.tree;
+        $('show-queue').checked = viewOptions.queue;
+        $('tree-layout').value = viewOptions.treeLayout;
+    }
+
     // Areas of the panel that stand for a board cell (queue entries, tree nodes), for hovering
     let hitboxes = [];
 
@@ -467,7 +493,8 @@
 
     // The search tree: every cell the search reached, under the cell it was reached from (parent)
     function drawTree(snapshot, target) {
-        const box = TREE_BOX;
+        // without the queue the tree takes the whole width of the panel
+        const box = viewOptions.queue ? TREE_BOX : { ...TREE_BOX, w: PANEL_RIGHT - PANEL_LEFT };
         sectionTitle('Search tree', box);
         if (!snapshot) return;
         const area = { x: box.x, y: box.y + 34, w: box.w, h: box.h - 34 };
@@ -499,8 +526,8 @@
         };
         place(root, 0);
 
-        // depth downwards or to the right, whichever gives bigger nodes
-        const vertical = Math.min(area.w / leaves, area.h / levels) >= Math.min(area.h / leaves, area.w / levels);
+        // depth downwards (vertical) or to the right (horizontal)
+        const vertical = viewOptions.treeLayout !== 'horizontal';
         const acrossLen = vertical ? area.w : area.h;
         const levelLen = vertical ? area.h : area.w;
         const acrossStep = Math.min(acrossLen / leaves, 96);
@@ -615,8 +642,8 @@
         hitboxes = [];
         drawStepIndicator();
         drawBestTarget(best);
-        drawTree(snapshot, view.target);
-        drawQueue(snapshot);
+        if (viewOptions.tree) drawTree(snapshot, view.target);
+        if (viewOptions.queue) drawQueue(snapshot);
         if (hover && hover.fromPanel) drawCellHighlight(hover);
         // the Manhattan line is shown and hidden together with the tooltip (left click)
         if (hover && tooltipEnabled && view.target && snapshot) {
@@ -823,9 +850,15 @@
             if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); return; }
             // leave typing / choosing in the menu's fields alone
             const t = e.target;
-            if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range')) return;
+            if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
             if (e.key === 's' || e.key === 'S') { toggleSteps(); return; }
+            if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
+            if (e.key === 'q' || e.key === 'Q') { setViewOption('queue', !viewOptions.queue); return; }
+            if (e.key === 'l' || e.key === 'L') {
+                setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
+                return;
+            }
             let action = null;
             if (e.key === 'ArrowRight') action = 'next-iter';
             else if (e.key === 'ArrowLeft') action = 'prev-iter';
@@ -1017,6 +1050,17 @@
 
         $('save-png').addEventListener('click', savePng);
         $('steps-button').addEventListener('click', () => toggleSteps());
+        syncViewInputs();
+        for (const [id, key] of [['show-tree', 'tree'], ['show-queue', 'queue']]) {
+            $(id).addEventListener('change', (e) => {
+                setViewOption(key, e.target.checked);
+                e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
+            });
+        }
+        $('tree-layout').addEventListener('change', (e) => {
+            setViewOption('treeLayout', e.target.value);
+            e.target.blur();
+        });
         $('steps-close').addEventListener('click', () => toggleSteps(false));
 
         $('speed-slider').addEventListener('input', () => {

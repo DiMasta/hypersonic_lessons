@@ -26,14 +26,16 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   distance;
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
-  downwards, or to the right when that fits better;
+  downwards (vertical layout, default) or to the right (horizontal layout);
 * the **queue**: the frontier priority queue in the order the entries will be popped
   (▶ = next), with each entry's priority `f = g + h` (depth + Manhattan distance).
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
 
 Hovering a queue entry or a tree node outlines its cell on the board, and hovering a
-board cell highlights its tree node and queue entries.
+board cell highlights its tree node and queue entries. The tree and the queue can be
+hidden, and the tree layout changed, in the menu (*View*); without the queue the tree
+uses the whole width of the panel. The browser remembers these choices.
 
 * Hovering a cell (on the board, in the tree or in the queue) turns its row and column
   indices on the board's edges red and shows a tooltip: row / column index, depth,
@@ -51,12 +53,15 @@ board cell highlights its tree node and queue entries.
 * **☰ Menu** (faint icon in the top left corner, or `M`):
   * *Replay* – paste a CodinGame replay link or pick a replay from the list, and choose
     *My player*, the player whose bot logic is visualized;
+  * *View* – show / hide the search tree (`T`) and the queue (`Q`), tree layout
+    vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
     windows and the tooltip).
 * Keyboard: `←`/`→` previous / next A* iteration, `↑`/`↓` previous / next A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `S` Steps window, `M` menu, `Esc` closes them.
+  `S` Steps window, `M` menu, `Esc` closes them, `T` / `Q` show or hide the search tree /
+  the queue, `L` switches the tree layout.
 * The current step is kept in the URL hash (`#turn-search-iteration`).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
   default `938969221`), `?player=<id>` selects *My player*.
