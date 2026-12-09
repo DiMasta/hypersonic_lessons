@@ -28,6 +28,8 @@
     const images = {};
     let replay = null;
     let replayId = null;   // CodinGame game id of the loaded replay
+    // Replay lists: bundled with the page (data/index.json) and saved in the worker's database
+    const replayLists = { bundled: [], bundledLoaded: false, saved: [], database: false };
     let myId = 0;          // the player whose bot logic is visualized
     const turnCache = new Map();
     const state = { turn: 0, run: 0, iter: 0 };
@@ -51,11 +53,15 @@
         const id = params.get('replay') || DEFAULT_REPLAY;
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
             'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
-        const [index] = await Promise.all([
-            fetchJson('data/index.json').catch(() => []),
+        const [index, saved] = await Promise.all([
+            fetchJson('data/index.json').catch(() => null),
+            fetchSavedReplays(),
             ...names.map(loadImage),
         ]);
-        fillReplaySelect(index, DEFAULT_REPLAY);
+        replayLists.bundled = index || [];
+        replayLists.bundledLoaded = !!index;
+        replayLists.database = !!saved;
+        replayLists.saved = saved || [];
 
         let result = null;
         let loadError = null;
@@ -67,8 +73,7 @@
         }
         const loadedId = loadError ? DEFAULT_REPLAY : id;
         setReplay(result.data, loadedId, loadError ? 0 : Number(params.get('player')) || 0);
-        if (result.bundled) $('replay-select').value = loadedId;
-        else markLinkReplay(loadedId);
+        showReplayInList(loadedId);
         if (!loadError) readHash();
         bindControls();
         render();
@@ -744,18 +749,32 @@
         status.classList.toggle('error', !!isError);
     }
 
-    function fillReplaySelect(index, currentId) {
+    function isBundled(id) { return replayLists.bundled.some((e) => e.id === id); }
+    function isSaved(id) { return replayLists.saved.some((e) => e.id === id); }
+
+    // Fills the replay list (lesson replays, saved replays) and selects replay `id`.
+    // A downloaded replay that is in neither list gets an entry of its own and the Save button.
+    function showReplayInList(id) {
         const select = $('replay-select');
-        const entries = index.slice();
-        if (!entries.some((e) => e.id === currentId)) entries.unshift({ id: currentId, title: currentId });
         select.innerHTML = '';
-        for (const e of entries) {
-            const option = document.createElement('option');
-            option.value = e.id;
-            option.textContent = e.title;
-            select.appendChild(option);
-        }
-        select.value = currentId;
+        const addGroup = (label, entries) => {
+            if (!entries.length) return;
+            const group = document.createElement('optgroup');
+            group.label = label;
+            for (const e of entries) {
+                const option = document.createElement('option');
+                option.value = e.id;
+                option.textContent = e.title;
+                group.appendChild(option);
+            }
+            select.appendChild(group);
+        };
+        const listed = isBundled(id) || isSaved(id);
+        if (!listed) addGroup('Not saved', [{ id, title: `${replay.names.join(' vs ')} (${id})` }]);
+        addGroup('Lesson replays', replayLists.bundled);
+        addGroup('Saved replays', replayLists.saved.filter((e) => !isBundled(e.id)));
+        select.value = id;
+        $('replay-save').hidden = listed || !replayLists.database;
     }
 
     function fillPlayerSelect() {
@@ -787,18 +806,8 @@
             if (playback.mode) schedule();
         });
 
-        $('replay-select').addEventListener('change', async (e) => {
-            const id = e.target.value;
-            stop();
-            setStatus('Loading…');
-            try {
-                setReplay(await fetchJson(`data/${id}.json`), id, 0);
-                setStatus(`Loaded replay ${id}`);
-                render();
-            } catch (err) {
-                setStatus(`Could not load replay ${id}: ${err.message}`, true);
-            }
-        });
+        $('replay-select').addEventListener('change', (e) => loadReplay(e.target.value));
+        $('replay-save').addEventListener('click', saveCurrentReplay);
 
         $('replay-link-load').addEventListener('click', () => loadFromLink($('replay-link').value));
         $('replay-link').addEventListener('keydown', (e) => {
@@ -833,18 +842,20 @@
     // (js/config.js) and the local replay helper (tools/replay_helper.py).
     function replaySources() {
         const sources = [];
-        const proxy = (window.HS_CONFIG && window.HS_CONFIG.replayProxy || '').replace(/\/+$/, '');
+        const proxy = proxyBase();
         if (proxy) sources.push({ name: 'Cloudflare Worker', base: proxy });
         sources.push({ name: 'replay helper', base: HELPER });
         return sources;
     }
 
-    /** Loads replay `id`: bundled in data/, else downloaded through a replay source. */
+    /** Loads replay `id`: bundled in data/, else through a replay source (saved or downloaded). */
     async function fetchReplayData(id, onProgress) {
-        try {
-            return { data: await fetchJson(`data/${id}.json`), bundled: true };
-        } catch (err) {
-            // not bundled
+        if (isBundled(id) || !replayLists.bundledLoaded) {
+            try {
+                return { data: await fetchJson(`data/${id}.json`), bundled: true };
+            } catch (err) {
+                // not bundled
+            }
         }
         const unreachable = [];
         for (const source of replaySources()) {
@@ -890,34 +901,64 @@
             setStatus('Paste a CodinGame replay link, e.g. https://www.codingame.com/replay/938969221', true);
             return;
         }
+        await loadReplay(id);
+    }
+
+    async function loadReplay(id) {
         stop();
         setStatus('Loading…');
         let result;
         try {
             result = await fetchReplayData(id, (msg) => setStatus(msg));
         } catch (err) {
+            showReplayInList(replayId);   // keep showing the replay that is still loaded
             showLoadError(id, err);
             return;
         }
         setReplay(result.data, id, 0);
-        if (result.bundled) $('replay-select').value = id;
-        else markLinkReplay(id);
+        showReplayInList(id);
         setStatus(`Loaded replay ${id}: ${result.data.turns.length} turns`);
         render();
     }
 
-    // Lists a downloaded (not bundled) replay in the replay list
-    function markLinkReplay(id) {
-        const select = $('replay-select');
-        let option = select.querySelector('option[value=""]');
-        if (!option) {
-            option = document.createElement('option');
-            option.value = '';
-            option.disabled = true;
-            select.insertBefore(option, select.firstChild);
+    // ---------------------------------------------------------------- saved replays
+
+    function proxyBase() {
+        return (window.HS_CONFIG && window.HS_CONFIG.replayProxy || '').replace(/\/+$/, '');
+    }
+
+    /** The replays saved in the worker's database, or null when there is no database. */
+    async function fetchSavedReplays() {
+        const proxy = proxyBase();
+        if (!proxy) return null;
+        try {
+            const timeout = AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+            const response = await fetch(`${proxy}/replays`, { signal: timeout });
+            if (!response.ok) return null;
+            const list = await response.json();
+            return Array.isArray(list) ? list : null;
+        } catch (err) {
+            return null;
         }
-        option.textContent = `${replay.names.join(' vs ')} (${id})`;
-        select.value = '';
+    }
+
+    async function saveCurrentReplay() {
+        const id = replayId;
+        const button = $('replay-save');
+        button.disabled = true;
+        setStatus(`Saving replay ${id}…`);
+        try {
+            const response = await fetch(`${proxyBase()}/replays/${id}`, { method: 'POST' });
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+            replayLists.saved = replayLists.saved.filter((e) => e.id !== body.id).concat([body]);
+            showReplayInList(replayId);
+            setStatus(`Saved replay ${id} to the replay list`);
+        } catch (err) {
+            setStatus(`Could not save replay ${id}: ${err.message}`, true);
+        } finally {
+            button.disabled = false;
+        }
     }
 
     init();

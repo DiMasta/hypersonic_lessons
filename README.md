@@ -89,6 +89,37 @@ replayProxy: 'https://hypersonic-replays.<your-subdomain>.workers.dev',
 To serve the page from another site, add its origin to the worker's `ALLOWED_ORIGINS`
 variable (comma separated; see `worker/wrangler.toml`).
 
+#### Saved replays (Cloudflare D1 database)
+
+The menu's *Replay* list shows the **lesson replays** bundled in `data/` and the
+**saved replays** kept in a Cloudflare D1 database (SQLite) connected to the worker.
+A replay loaded from a CodinGame link that is in neither list gets a **Save** button
+next to the list; saving it makes it appear in the list for everyone who opens the
+site, on any device, and it keeps loading even if CodinGame removes the game. Anyone
+on the site can save (there are no accounts yet).
+
+The worker stores the raw CodinGame replay and answers:
+
+* `GET /replays` – the saved replays (`id`, `title`, `turns`, `savedAt`);
+* `POST /replays/<gameId>` – saves a Hypersonic replay (only from the allowed origins);
+* `GET /replay/<gameId>` – a saved replay from the database, otherwise from CodinGame.
+
+Setting up the database (one time), in the Cloudflare dashboard:
+
+1. **Storage & databases → D1 SQL database → Create database**, name it
+   `hypersonic-lessons`.
+2. Open the `hypersonic-replays` worker → **Settings → Bindings → Add binding →
+   D1 database**, variable name `DB`, database `hypersonic-lessons`, then save / deploy.
+3. **Edit code**, replace the code with `worker/replay-proxy.js`, click **Deploy**.
+4. `https://hypersonic-replays.<your-subdomain>.workers.dev/` now answers
+   `{"ok":true,"database":true}`. The worker creates its table on first use.
+
+Without the binding the worker still downloads replays and the page simply shows no
+Save button. To remove a saved replay, run
+`DELETE FROM replays WHERE id = '<gameId>';` in the database's **Console** tab.
+With `wrangler deploy`, enable the `[[d1_databases]]` section in `worker/wrangler.toml`
+(the deploy replaces bindings added in the dashboard).
+
 #### Bundling a replay
 
 To bundle a replay with the page, download it and convert it:

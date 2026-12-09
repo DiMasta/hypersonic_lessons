@@ -7,3 +7,11 @@ compatibility_date = "2025-01-01"
 # Pages site https://dimasta.github.io, plus localhost for local testing.
 # [vars]
 # ALLOWED_ORIGINS = "https://dimasta.github.io"
+
+# Saved replays (optional): a Cloudflare D1 database bound as DB. Create it with
+#   npx wrangler d1 create hypersonic-lessons
+# and paste the printed database_id below. The table is created by the worker.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "hypersonic-lessons"
+# database_id = "<database id>"
