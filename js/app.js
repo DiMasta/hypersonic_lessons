@@ -984,11 +984,6 @@
         '  cell ← parent[cell]',
         'return g[target]',
     ];
-    const CODE_NOTES = [
-        'h(n): Manhattan distance to target',
-        'neighbours(cur): N, E, S, W cells',
-        'board arrows point to parent[cell]',
-    ];
     const CODE_KEYWORDS = new Set(['while', 'if', 'for', 'in', 'and', 'or', 'not', 'return', 'break', 'continue']);
     const CODE_CALLS = new Set(['push', 'pop', 'add', 'neighbours', 'walkable', 'h', 'aStar']);
     const CODE_COLORS = {
@@ -1091,14 +1086,15 @@
         const box = panelBoxes().tree;
         const s = viewOptions.textScale;
         // sizes before scaling
-        const FONT_SIZE = 15, LINE_H = 23, TITLE_H = 34, GUTTER = 26, WATCH_H = 22;
+        const FONT_SIZE = 15, LINE_H = 23, TITLE_H = 34, GUTTER = 26, WATCH_H = 26, WATCH_FONT = 16;
         ctx.font = `${FONT_SIZE}px ${CODE_FONT}`;
         const charW = ctx.measureText('M').width;
-        const longest = Math.max(...CODE_LINES.map((t) => t.length), ...CODE_NOTES.map((t) => t.length + 2));
-        const rows = CODE_LINES.length + 2 + 1 + CODE_NOTES.length;   // lines, two stage titles, gap, notes
+        const longest = Math.max(...CODE_LINES.map((t) => t.length));
+        const rows = CODE_LINES.length + 2;   // lines and the two stage titles
         const watch = snapshot ? watchRows(snapshot, target) : [];
         const needW = GUTTER + longest * charW + 4;
-        const needH = TITLE_H + rows * LINE_H + 16 + (watch.length + 1) * WATCH_H;
+        // room for all of it (stage 2 included, and the most variables) so the size stays put
+        const needH = TITLE_H + rows * LINE_H + 16 + 8 * WATCH_H;
         // as large as the text size asks, smaller when it does not fit
         const scale = Math.min(s, box.w / needW, box.h / needH);
         inPanelScale(box, (b) => {
@@ -1118,6 +1114,8 @@
             });
             let noteY = null;
             CODE_LINES.forEach((text, id) => {
+                // stage 2 appears once the search loop is over and the backtracking starts
+                if (id >= L.BT_START && stage !== 2) return;
                 if (id === L.INIT) stageTitle(1, 'Stage 1 – search until the target is popped');
                 if (id === L.BT_START) stageTitle(2, 'Stage 2 – backtrack the path');
                 row((cy) => {
@@ -1145,16 +1143,6 @@
                     if (on && id === active[active.length - 1]) noteY = { cy, end: b.x + GUTTER + text.length * charW };
                 });
             });
-            y += 8;
-            for (const note of CODE_NOTES) {
-                row((cy) => {
-                    ctx.font = `${FONT_SIZE - 2}px ${CODE_FONT}`;
-                    ctx.fillStyle = CODE_COLORS.comment;
-                    ctx.textAlign = 'left';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(`# ${note}`, b.x + GUTTER, cy);
-                });
-            }
 
             // value of the line just executed, at its end when there is room
             if (snapshot && noteY) {
@@ -1179,17 +1167,17 @@
                 return;
             }
             y += 8;
-            panelText('Variables', b.x, y + WATCH_H / 2, 15, '#ffffff', 'bold');
+            panelText('Variables', b.x, y + WATCH_H / 2, WATCH_FONT + 1, '#ffffff', 'bold');
             y += WATCH_H;
-            const nameW = 56;
+            const nameW = 64;
             for (const [name, value, changed] of watch) {
                 const cy = y + WATCH_H / 2;
-                ctx.font = `${FONT_SIZE - 1}px ${CODE_FONT}`;
+                ctx.font = `${WATCH_FONT}px ${CODE_FONT}`;
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'middle';
                 ctx.fillStyle = '#82aaff';
                 ctx.fillText(name, b.x + 8, cy);
-                panelText(value, b.x + 8 + nameW, cy, 14, changed ? '#ffc400' : '#e8ecf2', changed ? 'bold' : '',
+                panelText(value, b.x + 8 + nameW, cy, WATCH_FONT, changed ? '#ffc400' : '#e8ecf2', changed ? 'bold' : '',
                     'left', b.w - 8 - nameW);
                 y += WATCH_H;
             }

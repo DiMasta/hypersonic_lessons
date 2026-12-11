@@ -51,7 +51,8 @@ in place of the search tree, and steps through it **line by line** like a debugg
   visited, stop at the target, otherwise look at its neighbours and push the ones that are
   walkable, not visited and new to the frontier or reached by a shorter way (re-parented).
 * **Stage 2 – backtrack**: from the target, follow `parent[cell]` back to the source,
-  adding each cell to the path.
+  adding each cell to the path. Its code appears only once the search loop is over and
+  the backtracking starts.
 
 The line just executed is highlighted (green / red for a condition that held / failed),
 with its value at the end of the line (`cur`, `n`, `g`, `f = g + h`, true / false…).
