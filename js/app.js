@@ -27,7 +27,9 @@
     const TARGET_RING = '#ff3030';
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
-    const BOX_LINE_COLOR = '#ff9a1f';    // dashed lines from the target to its boxes
+    const BOX_LINE_COLOR = '#d08c45';    // dashed lines from the target to its boxes: crate brown
+    const QUEUE_F_COLOR = '#6a1b9a';     // priority f in the queue (on the yellow entries)
+    const QUEUE_F_HEAD = '#d6a6f0';      // its column heading
     const CELL_INDEX_COLOR = '#b4b8be';  // cell indices: a brighter grey of the floor tiles
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
@@ -261,7 +263,9 @@
                 ctx.stroke();
             }
             ctx.setLineDash([]);
-            for (const b of boxes) {
+            // dots on the boxes and, where the lines start, in the centre of the target
+            const dots = boxes.length ? [...boxes, target] : [];
+            for (const b of dots) {
                 ctx.beginPath();
                 ctx.arc(cx(b.col), cy(b.row), width + 1, 0, Math.PI * 2);
                 ctx.fill();
@@ -409,10 +413,9 @@
     // Everything on the left is drawn on the canvas, so it is part of the saved PNG.
     const PANEL_LEFT = 30;
     const PANEL_RIGHT = PANEL_WIDTH - 30;
-    // Tree on the left, queue on the right. Cell indices make the queue entries short, so
-    // the queue gets narrower and the tree wider; without the queue the tree takes it all.
+    // Tree on the left, queue on the right; without the queue the tree takes it all.
     function panelBoxes() {
-        const queueX = viewOptions.indices ? 492 : 452;
+        const queueX = 452;
         const queue = { x: queueX, y: 236, w: PANEL_RIGHT - queueX, h: 820 };
         const treeW = viewOptions.queue ? queueX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
         return { tree: { x: PANEL_LEFT, y: 236, w: treeW, h: 820 }, queue };
@@ -508,7 +511,7 @@
         const box = panelBoxes().queue;
         sectionTitle('Queue', box);
         panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
-        panelText(viewOptions.indices ? 'f' : 'f = g + h', box.x + box.w - 4, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)', '', 'right');
+        panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, QUEUE_F_HEAD, '', 'right');
         const entries = snapshot ? snapshot.queue : [];
         const top = box.y + 64;
         const avail = box.y + box.h - top;
@@ -533,8 +536,24 @@
             }
             const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             const cy = y + h / 2 + 1;
-            const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
-            panelText(String(e.f), box.x + box.w - 8, cy, size, color, 'bold', 'right');
+            const fWidth = panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : QUEUE_F_COLOR, 'bold', 'right');
+            let w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
+            if (viewOptions.indices) {
+                // (row, col) as a small subscript after the index, shrunk to fit before f
+                const sub = cellLabel(e.row, e.col);
+                const room = box.w - 8 - fWidth - 6 - (30 + w + 2);
+                ctx.font = `bold 100px ${FONT}`;
+                const subSize = Math.min(Math.round(size * 0.58), Math.floor(room / (ctx.measureText(sub).width / 100)));
+                if (subSize >= 8) {
+                    ctx.font = `bold ${subSize}px ${FONT}`;
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = e.outdated ? 1 : 0.75;
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'alphabetic';
+                    ctx.fillText(sub, box.x + 30 + w + 2, cy + size * 0.42);
+                    ctx.globalAlpha = 1;
+                }
+            }
             if (e.outdated) {   // skipped when popped: crossed out
                 ctx.fillStyle = color;
                 ctx.fillRect(box.x + 28, cy - 1, w + 4, 2);
@@ -624,21 +643,24 @@
         // hidden); otherwise a circle, labelled row,col when there is room.
         const labelled = viewOptions.indices;
         let radius = Math.max(3, Math.min(26, Math.min(acrossStep, levelStep) * 0.42));
-        let font = 0, labelH = 0;
+        let font = 0, labelH = 0, padX = 0;
         if (labelled) {
             ctx.font = `bold 100px ${FONT}`;
-            const widthPerPx = ctx.measureText('888').width / 100;   // widest index has 3 digits
+            const digits = Math.max(...[...packed.pos.keys()].map((i) => String(i).length));
+            const widthPerPx = ctx.measureText('8'.repeat(digits)).width / 100;   // widest index in this tree
             const wide = vertical ? acrossStep : levelStep;           // room for the label's width
             const tall = vertical ? levelStep : acrossStep;           // room for its height
-            font = Math.floor(Math.min(24, (wide - 4) / widthPerPx, tall * 0.62));
+            font = Math.floor(Math.min(22, (wide - 14) / widthPerPx, (tall - 12) * 0.75));
             font = Math.max(9, font);
-            labelH = font + 6;
+            // room around the index; less only where the tree is too crowded for it
+            padX = Math.max(4, Math.min(14, wide - 2 - font * widthPerPx));
+            labelH = font + Math.max(4, Math.min(12, tall - 6 - font));
             radius = labelH / 2;
         }
         const nodeBox = (i, x, y) => {
             if (!labelled) return { x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 };
             ctx.font = `bold ${font}px ${FONT}`;
-            const w = Math.max(labelH, ctx.measureText(String(i)).width + 4);
+            const w = Math.max(labelH, ctx.measureText(String(i)).width + padX);
             return { x: x - w / 2, y: y - labelH / 2, w, h: labelH };
         };
         const nodePath = (b, grow = 0) => {
