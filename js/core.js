@@ -224,6 +224,163 @@
         return snapshot(true);
     }
 
+    /**
+     * Lines of the pseudo code that the debugger steps through (the page shows the text).
+     * Stage 1 searches until the target is popped, stage 2 walks the parents back from it.
+     */
+    const LINE = {
+        ENTRY: 0, INIT: 1, PUSH_SOURCE: 2, WHILE: 3, POP: 4, IF_VISITED: 5, SET_VISITED: 6,
+        IF_TARGET: 7, FOR: 8, NEW_G: 9, COND: 10, SET_PARENT: 12, SET_G: 13, PUSH: 14, FAIL: 15,
+        BT_START: 16, BT_WHILE: 17, BT_ADD: 18, BT_NEXT: 19, RETURN: 20,
+    };
+
+    /**
+     * aStar() executed one pseudo-code line at a time. A step is a line just executed, with
+     * its effect on the state. Returns the state after step `stopAt`, or (stopAt < 0 or past
+     * the end) the final one; `total` is the number of steps and iterStarts[k] the step of
+     * the while check before pop k + 1 (where aStar(..., k) takes its snapshot).
+     */
+    function aStarDebug(chars, source, target, stopAt = -1) {
+        const N = HEIGHT * WIDTH;
+        const visited = new Uint8Array(N);
+        const inFrontier = new Uint8Array(N);
+        const onPath = new Uint8Array(N);
+        const depth = new Int32Array(N).fill(-1);
+        const parent = new Int32Array(N).fill(-1);
+        const linked = new Int32Array(N).fill(-1);
+        const idx = (r, c) => r * WIDTH + c;
+        const cellOf = (i) => (i < 0 ? null : { row: Math.floor(i / WIDTH), col: i % WIDTH });
+        const heuristic = (i) => manhattan(Math.floor(i / WIDTH), i % WIDTH, target.row, target.col);
+        const frontier = new PriorityQueue();
+        const iterStarts = [];
+        const vars = {};       // values of the pseudo-code variables, kept like a debugger shows them
+        let step = 0;
+        let iterations = 0;
+        let links = 0;
+        let pathLength = -1;
+        let found = false;
+        let result = null;
+
+        const snapshot = (line, info) => {
+            const flags = new Uint8Array(N);
+            for (let i = 0; i < N; ++i) {
+                flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
+            }
+            const queue = popOrder(frontier.c).map(({ r, c, h }) => {
+                const i = idx(r, c);
+                return { row: r, col: c, f: h, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
+            });
+            return {
+                flags,
+                visited: Uint8Array.from(visited),
+                inFrontier: Uint8Array.from(inFrontier),
+                onPath: Uint8Array.from(onPath),
+                depth: Array.from(depth),
+                parent: Array.from(parent),
+                linked: Array.from(linked),
+                queue, iterations, pathLength,
+                source: { row: source.row, col: source.col },
+                line, step, info: info || {}, vars: { ...vars },
+            };
+        };
+        // records the line just executed; true when it is the requested step
+        const at = (line, info) => {
+            if (step === stopAt) result = snapshot(line, info);
+            ++step;
+            return result !== null;
+        };
+
+        const si = idx(source.row, source.col);
+        const ti = idx(target.row, target.col);
+        if (at(LINE.ENTRY)) return result;
+        depth[si] = 0;
+        if (at(LINE.INIT, { cell: source })) return result;
+        const f0 = heuristic(si);
+        frontier.push({ r: source.row, c: source.col, h: f0 });
+        inFrontier[si] = 1;
+        if (at(LINE.PUSH_SOURCE, { pushed: source, f: f0, h: f0 })) return result;
+
+        for (;;) {
+            iterStarts.push(step);
+            const more = frontier.size > 0;
+            if (at(LINE.WHILE, { result: more, size: frontier.size })) return result;
+            if (!more) break;
+
+            const top = frontier.top();
+            frontier.pop();
+            ++iterations;
+            const ci = idx(top.r, top.c);
+            vars.cur = cellOf(ci);
+            vars.curF = top.h;
+            delete vars.n; delete vars.g; delete vars.h; delete vars.f; delete vars.ok;
+            if (at(LINE.POP, { popped: vars.cur, f: top.h })) return result;
+            const old = !!visited[ci];
+            if (at(LINE.IF_VISITED, { result: old })) return result;
+            if (old) continue;   // outdated copy: the cell was expanded already
+            visited[ci] = 1;
+            inFrontier[ci] = 0;
+            if (at(LINE.SET_VISITED)) return result;
+            const isTarget = ci === ti;
+            if (at(LINE.IF_TARGET, { result: isTarget })) return result;
+            if (isTarget) { found = true; break; }
+
+            for (let d = 0; d < DIR_CHANGE.length; ++d) {
+                const nr = top.r + DIR_CHANGE[d][0], nc = top.c + DIR_CHANGE[d][1];
+                if (!isValid(nr, nc)) continue;     // neighbours(cur): the cells on the board
+                const ni = idx(nr, nc);
+                vars.n = { row: nr, col: nc };
+                vars.dir = d;
+                delete vars.g; delete vars.h; delete vars.f; delete vars.ok;
+                if (at(LINE.FOR)) return result;
+                const g = depth[ci] + 1;
+                vars.g = g;
+                if (at(LINE.NEW_G)) return result;
+                const walk = walkable(chars[nr][nc]);
+                const seen = !!visited[ni];
+                const queued = !!inFrontier[ni];
+                const shorter = queued && g < depth[ni];
+                const ok = walk && !seen && (!queued || shorter);
+                vars.ok = ok;
+                if (at(LINE.COND, { walk, seen, queued, shorter, oldG: depth[ni], result: ok })) return result;
+                if (!ok) continue;
+                const oldParent = cellOf(parent[ni]);
+                parent[ni] = ci;
+                linked[ni] = links++;
+                if (at(LINE.SET_PARENT, { oldParent })) return result;
+                depth[ni] = g;
+                if (at(LINE.SET_G)) return result;
+                const h = manhattan(nr, nc, target.row, target.col);
+                vars.h = h;
+                vars.f = g + h;
+                frontier.push({ r: nr, c: nc, h: g + h });
+                inFrontier[ni] = 1;
+                if (at(LINE.PUSH, { pushed: vars.n, f: g + h, h })) return result;
+            }
+        }
+
+        if (at(LINE.FAIL, { result: !found })) return result;   // if target not reached: return -1
+        if (found) {
+            pathLength = depth[ti];
+            let b = ti;
+            vars.cell = cellOf(b);
+            if (at(LINE.BT_START)) return result;
+            for (;;) {
+                const more = b !== -1;
+                if (at(LINE.BT_WHILE, { result: more })) return result;
+                if (!more) break;
+                onPath[b] = 1;
+                if (at(LINE.BT_ADD, { added: cellOf(b) })) return result;
+                b = parent[b];
+                vars.cell = cellOf(b);
+                if (at(LINE.BT_NEXT)) return result;
+            }
+            if (at(LINE.RETURN, { result: pathLength })) return result;
+        }
+        const last = snapshot(found ? LINE.RETURN : LINE.FAIL, found ? { result: pathLength } : { result: true });
+        last.step = step - 1;
+        return { ...last, total: step, iterStarts, final: true };
+    }
+
     /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
     function boxesInRangeCells(chars, r, c, playerRange) {
         const boxes = [];
@@ -287,7 +444,7 @@
 
     const api = {
         HEIGHT, WIDTH, FLAG_NONE, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH,
-        buildTurn, aStar, analyzeTurn, countBoxesInRange, boxesInRangeCells, PriorityQueue,
+        buildTurn, aStar, aStarDebug, LINE, analyzeTurn, countBoxesInRange, boxesInRangeCells, PriorityQueue,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HSCore = api;

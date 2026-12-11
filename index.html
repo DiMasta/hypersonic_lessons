@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=26">
+    <link rel="stylesheet" href="css/style.css?v=27">
 </head>
 <body>
     <div id="stage">
@@ -47,8 +47,15 @@
             <section>
                 <h3>View</h3>
                 <div class="field">
-                    <label for="show-tree">Search tree</label>
-                    <input type="checkbox" id="show-tree" title="Show the search tree (T)">
+                    <label for="panel-mode">Left panel</label>
+                    <select id="panel-mode" title="Search tree or pseudo code with a debugger (C)">
+                        <option value="tree">Search tree</option>
+                        <option value="code">Pseudo code – debugger</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="show-tree">Tree / code</label>
+                    <input type="checkbox" id="show-tree" title="Show the search tree or the pseudo code (T)">
                 </div>
                 <div class="field">
                     <label for="show-queue">Queue</label>
@@ -57,6 +64,13 @@
                 <div class="field">
                     <label for="show-indices">Cell indices</label>
                     <input type="checkbox" id="show-indices" title="Show the cell indices (I)">
+                </div>
+                <div class="field">
+                    <label for="coords">Coordinates</label>
+                    <select id="coords" title="How cells are written (X)">
+                        <option value="xy">(column, row) – x, y</option>
+                        <option value="rc">(row, column)</option>
+                    </select>
                 </div>
                 <div class="field">
                     <label>Text size</label>
@@ -121,12 +135,21 @@
                         <button data-play="iter" class="play" title="Play the whole animation"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                     </div>
                 </div>
+                <div class="group" id="step-group" hidden>
+                    <div class="head"><span>Pseudo-code line</span><span class="value" id="step-value"></span></div>
+                    <div class="row">
+                        <button data-action="prev-step" title="Previous line (Left / A; Shift: previous iteration)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
+                        <input type="range" id="step-slider" min="0" max="0" value="0" title="Line step">
+                        <button data-action="next-step" title="Next line (Right / D; Shift: next iteration)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                        <button data-play="step" class="play" title="Play line by line"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
-    <script src="js/config.js?v=26"></script>
-    <script src="js/core.js?v=26"></script>
-    <script src="js/replay.js?v=26"></script>
-    <script src="js/app.js?v=26"></script>
+    <script src="js/config.js?v=27"></script>
+    <script src="js/core.js?v=27"></script>
+    <script src="js/replay.js?v=27"></script>
+    <script src="js/app.js?v=27"></script>
 </body>
 </html>

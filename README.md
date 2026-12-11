@@ -29,9 +29,10 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 * the current **turn**, **A* search** and **iteration**. Every turn starts with
   search 0: the board as the turn begins, before the first A* search (no target, no
   iterations);
-* the **best target** found so far, on one line: cell `(row, col)`, boxes in range,
-  distance. Until a target is found it shows the bot's invalid start values,
-  `(-1, -1) · -1 boxes · distance -1`;
+* the **best target** found so far, on one line: cell, boxes in range, distance. Until a
+  target is found it shows the bot's invalid start values, `(-1, -1)   -1 boxes   distance -1`.
+  Cells are written `(column, row)` – x, y – by default; *View → Coordinates* (or `X`)
+  switches to `(row, column)`;
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
   downwards (vertical layout, default) or to the right (horizontal layout);
@@ -40,13 +41,48 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
 
+### Pseudo-code mode (debugger)
+
+*View → Left panel → Pseudo code* (or `C`) puts the A* of the lesson bot, as pseudo code,
+in place of the search tree, and steps through it **line by line** like a debugger:
+
+* **Stage 1 – search**: pop the cell with the smallest `f`, skip outdated copies, mark it
+  visited, stop at the target, otherwise look at its neighbours and push the ones that are
+  walkable, not visited and new to the frontier or reached by a shorter way (re-parented).
+* **Stage 2 – backtrack**: from the target, follow `parent[cell]` back to the source,
+  adding each cell to the path.
+
+The line just executed is highlighted (green / red for a condition that held / failed),
+with its value at the end of the line (`cur`, `n`, `g`, `f = g + h`, true / false…).
+Below the code, **Variables** shows `target`, `cur`, `n` (and its direction), `g`, `f`,
+each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓ n ∉ frontier ✓`, or
+`g < g[n]` for a frontier cell) and, while backtracking, `cell`. The board follows:
+
+* `cur` (cyan), `n` (dashed: white, then green / red with the check's result), `cell`
+  (magenta, while backtracking) and `source` (at the start) are outlined on the board;
+* every reached cell has an **arrow to its parent** (yellow when just set, green on the
+  path); depths, flags and the queue change line by line (a pushed entry is outlined in
+  green in the queue).
+
+Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
+`while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
+*Pseudo-code line*, with its own slider and ▶ (line by line). The header shows the line
+step next to the iteration, and the URL hash gets the line step too
+(`#turn-search-iteration-line`). Switching between the two modes keeps the point of the
+search (the iteration).
+
+The pseudo code takes the width it needs, so with larger text it grows only as far as the
+panel allows (the queue keeps its normal width in this mode).
+
+### Hovering and view options
+
 Hovering a queue entry or a tree node outlines its cell on the board, and hovering a
 board cell highlights its tree node and queue entries. The tree and the queue can be
 hidden, and the tree layout changed, in the menu (*View*); without the queue the tree
 uses the whole width of the panel. The browser remembers these choices.
 
 * Hovering a cell (on the board, in the tree or in the queue) turns its row and column
-  indices on the board's edges red and shows a tooltip: row / column index, depth,
+  indices on the board's edges red and shows a tooltip: column / row index, depth, parent,
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
@@ -65,9 +101,11 @@ uses the whole width of the panel. The browser remembers these choices.
     back its replay, player, turn, A* search, iteration and view (View options, tooltip
     and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
     so each device has its own list;
-  * *View* – show / hide the search tree (`T`), the queue (`Q`) and the cell indices
-    (`I`), text size − / + (50–200 %, the middle button goes back to 100 %), tree layout
-    vertical / horizontal (`L`);
+  * *View* – left panel: search tree or pseudo code (`C`), show / hide the tree / code
+    (`T`), the queue (`Q`) and the cell indices (`I`), coordinates `(column, row)` or
+    `(row, column)` (`X`), text size − / + (50–200 %, the middle button goes back to
+    100 %; the queue, the tree and the pseudo code grow with it as far as their room
+    allows), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
     windows and the tooltip).
@@ -76,7 +114,8 @@ uses the whole width of the panel. The browser remembers these choices.
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
   `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
   tree / the queue / the cell indices, `L` switches the tree layout, `+` / `-` larger /
-  smaller text (`0` back to 100 %).
+  smaller text (`0` back to 100 %), `C` search tree / pseudo code, `X` coordinates
+  order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
