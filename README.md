@@ -58,13 +58,16 @@ The line just executed is highlighted (green / red for a condition that held / f
 with its value at the end of the line (`cur`, `n`, `g`, `f = g + h`, true / false…).
 Below the code, **Variables** shows `target`, `cur`, `n` (and its direction), `g`, `f`,
 each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓ n ∉ frontier ✓`, or
-`g < g[n]` for a frontier cell) and, while backtracking, `cell`. The board follows:
+`g < g[n]` for a frontier cell) and the **`frontier`** itself: its entries `(cell) f` in the
+order they will be popped (▶ marks the next one, outdated copies are crossed out, the
+entry just pushed is outlined in green; up to three lines, then "+ N more"). While
+backtracking it shows `target`, `cell` and the result. There is no separate Frontier
+panel in this mode, so the code gets the whole width of the panel. The board follows:
 
 * `cur` (cyan), `n` (dashed: white, then green / red with the check's result), `cell`
   (magenta, while backtracking) and `source` (at the start) are outlined on the board;
 * every reached cell has an **arrow to its parent** (yellow when just set, green on the
-  path); depths, flags and the frontier change line by line (a pushed entry is outlined in
-  green in the frontier).
+  path); depths, flags and the frontier change line by line.
 
 Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
 `while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
@@ -73,8 +76,8 @@ tree mode; the URL hash gets the line step
 (`#turn-search-iteration-line`). Switching between the two modes keeps the point of the
 search (the iteration).
 
-The pseudo code takes the width it needs, so with larger text it grows only as far as the
-panel allows (the frontier keeps its normal width in this mode).
+The pseudo code is drawn a little larger than the text size and grows with it only as far
+as the panel allows. Hiding the frontier (`F`) removes the `frontier` variable.
 
 ### Hovering and view options
 

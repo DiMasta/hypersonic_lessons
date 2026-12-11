@@ -560,10 +560,10 @@
     function panelBoxes() {
         const top = panelRows().top;
         const h = 1056 - top;
-        // (not with the pseudo code, which needs all the room it has)
-        const frontierX = PANEL_RIGHT - (codeMode() ? 158 : Math.min(300, ts(158)));
+        const frontierX = PANEL_RIGHT - Math.min(300, ts(158));
         const frontier = { x: frontierX, y: top, w: PANEL_RIGHT - frontierX, h };
-        const treeW = viewOptions.frontier ? frontierX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
+        // the pseudo code shows the frontier among its variables and takes the whole width
+        const treeW = viewOptions.frontier && !codeMode() ? frontierX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
         return { tree: { x: PANEL_LEFT, y: top, w: treeW, h }, frontier };
     }
 
@@ -1046,11 +1046,18 @@
         }
     }
 
-    // Variables of the search at this step; changed = set by the line just executed
+    // Variables of the search at this step; changed = set by the line just executed.
+    // Stage 1 shows the search's variables and the frontier, stage 2 the backtracking's.
+    // 'frontier' is drawn as a list of entries (see drawWatchFrontier).
     function watchRows(snap, target) {
         const rows = [];
         const { line, vars, info } = snap;
         rows.push(['target', cellText(target), false]);
+        if (line >= L.BT_START) {
+            rows.push(['cell', cellText(vars.cell), line === L.BT_START || line === L.BT_NEXT]);
+            if (line === L.RETURN) rows.push(['return', `${info.result} (path length)`, true]);
+            return rows;
+        }
         if (vars.cur) rows.push(['cur', `${cellText(vars.cur)}   f = ${vars.curF}`, line === L.POP]);
         if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === L.FOR]);
         if (vars.g !== undefined) rows.push(['g', String(vars.g), line === L.NEW_G]);
@@ -1063,10 +1070,73 @@
                 : '  n ∉ frontier ✓';
             rows.push(['check', check, true]);
         }
-        if (line >= L.BT_START) rows.push(['cell', cellText(vars.cell), line === L.BT_START || line === L.BT_NEXT]);
-        if (line === L.RETURN) rows.push(['return', `${info.result} (path length)`, true]);
+        if (viewOptions.frontier) {
+            rows.push(['frontier', null, line === L.POP || line === L.PUSH || line === L.PUSH_SOURCE]);
+        }
         if (line === L.FAIL && info.result) rows.push(['return', '-1 (target not reached)', true]);
         return rows;
+    }
+
+    // The frontier as a variable: its entries in pop order (▶ = next), coloured like the
+    // frontier cells, f in purple; outdated copies crossed out, the entry just pushed
+    // outlined in green. At most `maxLines` lines; returns the lines used.
+    function drawWatchFrontier(snap, x, y, w, lineH, font, maxLines) {
+        const entries = snap.frontier;
+        if (!entries.length) {
+            panelText('empty', x, y + lineH / 2, font, 'rgba(255, 255, 255, 0.5)');
+            return 1;
+        }
+        const chipH = lineH - 6, pad = 6, gap = 8, arrowW = 14;
+        const chip = (e) => {
+            const label = cellText(e);
+            const lw = textWidth(label, font, 'bold');
+            const fw = textWidth(String(e.f), font, 'bold');
+            return { label, lw, fw, w: pad + lw + 6 + fw + pad };
+        };
+        let cx = x + arrowW, line = 0;
+        for (let k = 0; k < entries.length; ++k) {
+            const e = entries[k];
+            const c = chip(e);
+            if (cx + c.w > x + w && cx > x + arrowW) {
+                if (line + 1 >= maxLines) {   // no room left: how many more
+                    panelText(`+ ${entries.length - k} more`, cx, y + line * lineH + lineH / 2, font - 1,
+                        'rgba(255, 255, 255, 0.7)');
+                    return maxLines;
+                }
+                line++;
+                cx = x + arrowW;
+            }
+            const top = y + line * lineH + 3;
+            const cy = top + chipH / 2 + 1;
+            if (k === 0) {   // next to be popped
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.moveTo(x, cy - 6);
+                ctx.lineTo(x + 10, cy);
+                ctx.lineTo(x, cy + 6);
+                ctx.fill();
+            }
+            ctx.fillStyle = e.outdated ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 196, 0, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(cx, top, c.w, chipH, 4);
+            ctx.fill();
+            const hovered = isHovered(e.row, e.col);
+            if (hovered || isPushed(snap, e)) {
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = hovered ? '#ffffff' : PUSHED_COLOR;
+                ctx.stroke();
+            }
+            const ink = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
+            panelText(c.label, cx + pad, cy, font, ink, 'bold');
+            panelText(String(e.f), cx + pad + c.lw + 6, cy, font, e.outdated ? ink : FRONTIER_F_COLOR, 'bold');
+            if (e.outdated) {
+                ctx.fillStyle = ink;
+                ctx.fillRect(cx + pad - 2, cy - 1, c.lw + 4, 2);
+            }
+            hitboxes.push({ x: cx, y: top, w: c.w, h: chipH, row: e.row, col: e.col });
+            cx += c.w + gap;
+        }
+        return line + 1;
     }
 
     function drawCodeLine(text, x, y, charW) {
@@ -1086,8 +1156,11 @@
         });
     }
 
-    // The pseudo code in place of the search tree: the line just executed is highlighted,
-    // with its value at the end, and the variables below.
+    // The pseudo code in place of the search tree and the frontier panel: the line just
+    // executed is highlighted, with its value at the end, and the variables below (the
+    // frontier among them).
+    const CODE_ZOOM = 1.25;        // the code is drawn this much larger than the text size
+    const FRONTIER_LINES = 3;      // lines of frontier entries at most
     function drawCode(snapshot, target) {
         const box = panelBoxes().tree;
         const s = viewOptions.textScale;
@@ -1096,13 +1169,16 @@
         ctx.font = `${FONT_SIZE}px ${CODE_FONT}`;
         const charW = ctx.measureText('M').width;
         const longest = Math.max(...CODE_LINES.map((t) => t.length));
-        const rows = CODE_LINES.length + 2;   // lines and the two stage titles
         const watch = snapshot ? watchRows(snapshot, target) : [];
         const needW = GUTTER + longest * charW + 4;
-        // room for all of it (stage 2 included, and the most variables) so the size stays put
-        const needH = TITLE_H + rows * LINE_H + 16 + 8 * WATCH_H;
+        // room for the larger of the two stages, so the size stays put: stage 1 is the
+        // code up to line 15 with up to 7 variables (the frontier on 3 lines), stage 2 all
+        // of the code with 3 variables
+        const stage1 = TITLE_H + (L.FAIL + 2) * LINE_H + 8 + (1 + 6 + FRONTIER_LINES + 1) * WATCH_H;
+        const stage2 = TITLE_H + (CODE_LINES.length + 2) * LINE_H + 8 + (1 + 3) * WATCH_H;
+        const needH = Math.max(stage1, stage2);
         // as large as the text size asks, smaller when it does not fit
-        const scale = Math.min(s, box.w / needW, box.h / needH);
+        const scale = Math.min(s * CODE_ZOOM, box.w / needW, box.h / needH);
         inPanelScale(box, (b) => {
             sectionTitle('Pseudo code', b);
             const active = snapshot ? linesOf(snapshot.line) : [];
@@ -1150,21 +1226,16 @@
                 });
             });
 
-            // value of the line just executed, at its end when there is room
-            if (snapshot && noteY) {
-                const color = noteColor;
+            // value of the line just executed, at its end
+            if (snapshot && noteY && note) {
                 ctx.font = `bold 13px ${FONT}`;
                 const w = ctx.measureText(note).width + 12;
-                // may use the gap before the frontier
-                const right = b.x + b.w + 18 / scale;
-                const x = Math.max(noteY.end + 10, right - w);
-                if (note && x + w <= right) {
-                    ctx.fillStyle = color;
-                    ctx.beginPath();
-                    ctx.roundRect(x, noteY.cy - 9, w, 18, 9);
-                    ctx.fill();
-                    panelText(note, x + w / 2, noteY.cy + 1, 13, '#1b1f27', 'bold', 'center');
-                }
+                const x = Math.min(noteY.end + 16, b.x + b.w - w - 4);
+                ctx.fillStyle = noteColor;
+                ctx.beginPath();
+                ctx.roundRect(x, noteY.cy - 9, w, 18, 9);
+                ctx.fill();
+                panelText(note, x + w / 2, noteY.cy + 1, 13, '#1b1f27', 'bold', 'center');
             }
 
             // variables
@@ -1175,14 +1246,19 @@
             y += 8;
             panelText('Variables', b.x, y + WATCH_H / 2, WATCH_FONT + 1, '#ffffff', 'bold');
             y += WATCH_H;
-            const nameW = 64;
+            const nameW = 100;
             for (const [name, value, changed] of watch) {
                 const cy = y + WATCH_H / 2;
                 ctx.font = `${WATCH_FONT}px ${CODE_FONT}`;
                 ctx.textAlign = 'left';
                 ctx.textBaseline = 'middle';
-                ctx.fillStyle = '#82aaff';
+                ctx.fillStyle = changed ? '#ffc400' : '#82aaff';
                 ctx.fillText(name, b.x + 8, cy);
+                if (name === 'frontier') {
+                    y += WATCH_H * drawWatchFrontier(snapshot, b.x + 8 + nameW, y, b.w - 8 - nameW, WATCH_H,
+                        WATCH_FONT - 1, FRONTIER_LINES);
+                    continue;
+                }
                 panelText(value, b.x + 8 + nameW, cy, WATCH_FONT, changed ? '#ffc400' : '#e8ecf2', changed ? 'bold' : '',
                     'left', b.w - 8 - nameW);
                 y += WATCH_H;
@@ -1338,7 +1414,7 @@
             if (codeMode()) drawCode(snapshot, view.target);
             else drawTree(snapshot, view.target);
         }
-        if (viewOptions.frontier) drawFrontier(snapshot);
+        if (viewOptions.frontier && !codeMode()) drawFrontier(snapshot);
         if (hover && hover.fromPanel) drawCellHighlight(hover);
         // the Manhattan line is shown and hidden together with the tooltip (left click)
         if (hover && tooltipEnabled && view.target && snapshot) {
