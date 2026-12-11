@@ -81,7 +81,11 @@ uses the whole width of the panel. The browser remembers these choices.
   default `938969221`), `?player=<id>` selects *My player*.
 
 Textures in `img/` come from the HyperSonic referee in
-[eulerscheZahl/RefereeCollection](https://github.com/eulerscheZahl/RefereeCollection/tree/master/HyperSonic).
+[eulerscheZahl/RefereeCollection](https://github.com/eulerscheZahl/RefereeCollection/tree/master/HyperSonic),
+except the players: `img/PlayerFacings.png` holds the idle robots of CodinGame's own
+Hypersonic viewer (first frame of each animation, a row per player, columns facing
+down / up / left / right). Each player faces the way of its last move, worked out from
+consecutive positions (as the referee does; everyone starts facing down).
 
 ### Opening a CodinGame replay
 

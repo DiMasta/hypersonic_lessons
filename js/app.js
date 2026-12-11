@@ -32,6 +32,13 @@
     const QUEUE_F_HEAD = '#d6a6f0';      // its column heading
     const CELL_INDEX_COLOR = '#b4b8be';  // cell indices: a brighter grey of the floor tiles
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
+    // img/PlayerFacings.png: the CodinGame viewer's idle robots, a row per player and a
+    // column per facing (front = down, back = up, left, right), each FACING_W x FACING_H.
+    // Drawn centred in the player's cell, FACING_SIZE pixels high, so it stays in the cell.
+    const FACINGS = { DOWN: 0, UP: 1, LEFT: 2, RIGHT: 3 };
+    const FACING_W = 132;
+    const FACING_H = 133;
+    const FACING_SIZE = 86;
 
     const canvas = document.getElementById('view');
     const ctx = canvas.getContext('2d');
@@ -40,6 +47,7 @@
     const images = {};
     let replay = null;
     let replayId = null;   // CodinGame game id of the loaded replay
+    let facings = [];      // facings[turn][player]: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
     // Replay lists: bundled with the page (data/index.json) and saved in the worker's database
     const replayLists = { bundled: [], bundledLoaded: false, saved: [], database: false };
     let myId = 0;          // the player whose bot logic is visualized
@@ -64,7 +72,7 @@
         const params = new URLSearchParams(location.search);
         const id = params.get('replay') || DEFAULT_REPLAY;
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
-            'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'Player1', 'Player2', 'Player3', 'Player4'];
+            'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'PlayerFacings'];
         // the saved replays come from the worker: listed when they arrive, the page does not wait
         const savedList = fetchSavedReplays();
         const [index] = await Promise.all([
@@ -104,10 +112,35 @@
         return response.json();
     }
 
+    // Which way each player faces on each turn: the way of its last move, as the referee
+    // does (everyone starts facing down). Taken from the positions, so the converted
+    // replays need no extra field.
+    function computeFacings(data) {
+        const dir = [];
+        let prev = [];
+        return data.turns.map((turn) => {
+            const pos = [];
+            for (const [type, owner, x, y] of turn.entities) {
+                if (type !== 0) continue;
+                pos[owner] = [x, y];
+                const was = prev[owner];
+                if (!dir[owner]) dir[owner] = 'DOWN';
+                if (!was) continue;
+                if (x > was[0]) dir[owner] = 'RIGHT';
+                else if (x < was[0]) dir[owner] = 'LEFT';
+                else if (y > was[1]) dir[owner] = 'DOWN';
+                else if (y < was[1]) dir[owner] = 'UP';
+            }
+            prev = pos;
+            return dir.slice();
+        });
+    }
+
     // Switches to another replay (already converted) and starts from its first step.
     function setReplay(data, id, player) {
         replay = data;
         replayId = id;
+        facings = computeFacings(data);
         myId = Math.min(Math.max(0, player), data.names.length - 1);
         turnCache.clear();
         state.turn = 0;
@@ -288,6 +321,15 @@
         ctx.textBaseline = 'middle';
     }
 
+    function drawPlayer(owner, x, y, facing) {
+        const sx = FACINGS[facing] * FACING_W;
+        const sy = (owner % 4) * FACING_H;
+        const h = FACING_SIZE;
+        const w = FACING_W * FACING_SIZE / FACING_H;
+        ctx.drawImage(images.PlayerFacings, sx, sy, FACING_W, FACING_H,
+            cellX(x) + (CELL - w) / 2, cellY(y) + (CELL - h) / 2, w, h);
+    }
+
     function drawBoard(turn, info, snapshot, target, targetBoxes) {
         // Referee background (the board part) and the information panel on the left
         ctx.drawImage(images.background, PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080,
@@ -362,10 +404,10 @@
             }
         }
 
-        // Players and their names
+        // Players (facing the way they last moved) and their names
         for (const [type, owner, x, y] of turn.entities) {
             if (type !== 0) continue;
-            ctx.drawImage(images[`Player${owner + 1}`], cellX(x) + 5, cellY(y) + 5);
+            drawPlayer(owner, x, y, (facings[state.turn] || [])[owner] || 'DOWN');
         }
         for (const [type, owner, x, y] of turn.entities) {
             if (type !== 0) continue;
