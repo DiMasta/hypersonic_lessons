@@ -66,7 +66,8 @@ uses the whole width of the panel. The browser remembers these choices.
     and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
     so each device has its own list;
   * *View* – show / hide the search tree (`T`), the queue (`Q`) and the cell indices
-    (`I`), tree layout vertical / horizontal (`L`);
+    (`I`), text size − / + (50–200 %, the middle button goes back to 100 %), tree layout
+    vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
     windows and the tooltip).
@@ -74,7 +75,8 @@ uses the whole width of the panel. The browser remembers these choices.
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
   `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
-  tree / the queue / the cell indices, `L` switches the tree layout.
+  tree / the queue / the cell indices, `L` switches the tree layout, `+` / `-` larger /
+  smaller text (`0` back to 100 %).
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
@@ -86,6 +88,9 @@ except the players: `img/PlayerFacings.png` holds the idle robots of CodinGame's
 Hypersonic viewer (first frame of each animation, a row per player, columns facing
 down / up / left / right). Each player faces the way of its last move, worked out from
 consecutive positions (as the referee does; everyone starts facing down).
+
+Player names: the replays were played with the CodinGame account *Di_Test*, shown as
+*Di_Masta* (`NAME_ALIASES` in `js/replay.js`).
 
 ### Opening a CodinGame replay
 

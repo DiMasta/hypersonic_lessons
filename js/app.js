@@ -314,7 +314,7 @@
         for (let row = 0; row < HEIGHT; ++row) {
             for (let col = 0; col < WIDTH; ++col) {
                 outlinedText(String(cellIndex(row, col)), cellX(col) + 5, cellY(row) + 4,
-                    `bold 18px ${FONT}`, CELL_INDEX_COLOR, '#000000', 4);
+                    `bold ${ts(18)}px ${FONT}`, CELL_INDEX_COLOR, '#000000', ts(4));
             }
         }
         ctx.textAlign = 'center';
@@ -399,7 +399,7 @@
                     const depth = snapshot.depth[row * WIDTH + col];
                     if (depth < 0) continue;
                     outlinedText(String(depth), cellX(col) + CELL / 2, cellY(row) + CELL / 2 + 2,
-                        'bold 44px Arial, Helvetica, sans-serif', '#ffffff', '#000000', 6);
+                        `bold ${ts(44)}px ${FONT}`, '#ffffff', '#000000', ts(6));
                 }
             }
         }
@@ -413,7 +413,7 @@
             if (type !== 0) continue;
             const name = (replay.names && replay.names[owner]) || `Player ${owner}`;
             outlinedText(name, cellX(x) + CELL / 2, cellY(y) + CELL - 12,
-                'bold 22px Arial, Helvetica, sans-serif', PLAYER_COLORS[owner], '#000000', 5);
+                `bold ${ts(22)}px ${FONT}`, PLAYER_COLORS[owner], '#000000', ts(5));
         }
 
         if (viewOptions.indices) drawCellIndices();
@@ -423,30 +423,32 @@
             if (type !== 1) continue;
             const bx = cellX(x) + CELL - 20, by = cellY(y) + 20;
             ctx.beginPath();
-            ctx.arc(bx, by, 17, 0, Math.PI * 2);
+            ctx.arc(bx, by, ts(17), 0, Math.PI * 2);
             ctx.fillStyle = '#1b1f27';
             ctx.fill();
             ctx.lineWidth = 3;
             ctx.strokeStyle = PLAYER_COLORS[owner];
             ctx.stroke();
             ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 22px Arial, Helvetica, sans-serif';
+            ctx.font = `bold ${ts(22)}px ${FONT}`;
             ctx.fillText(String(timer), bx, by + 1);
         }
 
+        // at most as large as the frame is wide
+        const frameSize = Math.min(ts(26), 40);
         // Coordinates on the frame: columns on top, rows on the right
         // (the hovered cell's row and column in red)
         for (let col = 0; col < WIDTH; ++col) {
             const color = hover && hover.col === col ? HOVER_COLOR : '#ffffff';
             outlinedText(String(col), cellX(col) + CELL / 2, 22,
-                'bold 26px Arial, Helvetica, sans-serif', color, '#000000', 5);
+                `bold ${frameSize}px ${FONT}`, color, '#000000', ts(5));
         }
         for (let row = 0; row < HEIGHT; ++row) {
             ctx.save();
             ctx.translate(1895, cellY(row) + CELL / 2);
             ctx.rotate(Math.PI / 2);
             const color = hover && hover.row === row ? HOVER_COLOR : '#ffffff';
-            outlinedText(String(row), 0, 0, 'bold 26px Arial, Helvetica, sans-serif', color, '#000000', 5);
+            outlinedText(String(row), 0, 0, `bold ${frameSize}px ${FONT}`, color, '#000000', ts(5));
             ctx.restore();
         }
     }
@@ -456,19 +458,41 @@
     const PANEL_LEFT = 30;
     const PANEL_RIGHT = PANEL_WIDTH - 30;
     // Tree on the left, queue on the right; without the queue the tree takes it all.
+    // Heights in the panel's header follow the text size.
+    function panelRows() {
+        const label = 72 + ts(10);          // TURN / A* SEARCH / ITERATION
+        const value = label + ts(38);
+        const best = value + ts(62);        // Best target line
+        const line = best + ts(28);         // separator
+        return { label, value, best, line, top: line + 26 };
+    }
+
+    // The queue widens with the text size.
     function panelBoxes() {
-        const queueX = 452;
-        const queue = { x: queueX, y: 236, w: PANEL_RIGHT - queueX, h: 820 };
+        const top = panelRows().top;
+        const h = 1056 - top;
+        const queueX = PANEL_RIGHT - Math.min(300, ts(158));
+        const queue = { x: queueX, y: top, w: PANEL_RIGHT - queueX, h };
         const treeW = viewOptions.queue ? queueX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
-        return { tree: { x: PANEL_LEFT, y: 236, w: treeW, h: 820 }, queue };
+        return { tree: { x: PANEL_LEFT, y: top, w: treeW, h }, queue };
     }
 
     // View options (menu → View), remembered by the browser
-    const viewOptions = { tree: true, queue: true, treeLayout: 'vertical', indices: false };
+    const viewOptions = { tree: true, queue: true, treeLayout: 'vertical', indices: false, textScale: 1 };
     try {
         Object.assign(viewOptions, JSON.parse(localStorage.getItem('hs-view') || '{}'));
     } catch (err) {
         // no storage: defaults
+    }
+
+    // Text size (menu → View, + / - keys): every number and text on the canvas is scaled by it
+    const TEXT_SCALE_MIN = 0.5;
+    const TEXT_SCALE_MAX = 2;
+    const ts = (px) => px * viewOptions.textScale;
+
+    function changeTextScale(step) {
+        const value = step === 0 ? 1 : Math.round((viewOptions.textScale + step) * 10) / 10;
+        setViewOption('textScale', Math.min(TEXT_SCALE_MAX, Math.max(TEXT_SCALE_MIN, value)));
     }
 
     function storeViewOptions() {
@@ -492,6 +516,10 @@
         $('show-queue').checked = viewOptions.queue;
         $('tree-layout').value = viewOptions.treeLayout;
         $('show-indices').checked = viewOptions.indices;
+        $('text-size').textContent = `${Math.round(viewOptions.textScale * 100)}%`;
+        $('text-smaller').disabled = viewOptions.textScale <= TEXT_SCALE_MIN;
+        $('text-larger').disabled = viewOptions.textScale >= TEXT_SCALE_MAX;
+        $('tooltip').style.fontSize = `${ts(22)}px`;
     }
 
     // Areas of the panel that stand for a board cell (queue entries, tree nodes), for hovering
@@ -503,8 +531,16 @@
     const nodeLabel = (row, col) => (viewOptions.indices ? String(cellIndex(row, col)) : cellLabel(row, col));
     const isHovered = (row, col) => !!hover && hover.row === row && hover.col === col;
 
-    function panelText(text, x, y, size, color, weight = '', align = 'left') {
+    function textWidth(text, size, weight = '') {
         ctx.font = `${weight} ${size}px ${FONT}`;
+        return ctx.measureText(text).width;
+    }
+
+    // size is in canvas pixels (already scaled); maxWidth shrinks the text to fit
+    function panelText(text, x, y, size, color, weight = '', align = 'left', maxWidth = Infinity) {
+        ctx.font = `${weight} ${size}px ${FONT}`;
+        const width = ctx.measureText(text).width;
+        if (width > maxWidth) ctx.font = `${weight} ${size * maxWidth / width}px ${FONT}`;
         ctx.fillStyle = color;
         ctx.textAlign = align;
         ctx.textBaseline = 'middle';
@@ -520,51 +556,65 @@
             ['A* SEARCH', `${state.run} / ${runs}`],
             ['ITERATION', state.run > 0 ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
-        const colW = (PANEL_RIGHT - PANEL_LEFT) / items.length;
+        const panelW = PANEL_RIGHT - PANEL_LEFT;
+        const colW = panelW / items.length;
+        const rows = panelRows();
+        // columns a third of the panel apart, or further when the text is larger;
+        // all of it smaller when it still does not fit
+        const widths = items.map(([label, value]) => Math.max(
+            textWidth(label, ts(19), 'bold'), textWidth(value, ts(36), 'bold')));
+        const gap = ts(28);
+        const steps = widths.slice(0, -1).map((w) => Math.max(colW, w + gap));
+        const fit = Math.min(1, panelW / (steps.reduce((a, b) => a + b, 0) + widths[widths.length - 1]));
+        let x = PANEL_LEFT;
         items.forEach(([label, value], k) => {
-            const x = PANEL_LEFT + colW * k;
-            panelText(label, x, 82, 19, 'rgba(255, 255, 255, 0.6)', 'bold');
-            panelText(value, x, 120, 36, '#ffffff', 'bold');
+            panelText(label, x, rows.label, ts(19) * fit, 'rgba(255, 255, 255, 0.6)', 'bold');
+            panelText(value, x, rows.value, ts(36) * fit, '#ffffff', 'bold');
+            x += (steps[k] || 0) * fit;
         });
     }
 
     // Best target known at this step, on one line
     function drawBestTarget(best) {
-        const y = 182;
-        let x = PANEL_LEFT;
-        x += panelText('Best target', x, y, 25, '#ffffff', 'bold') + 16;
+        const rows = panelRows();
+        const y = rows.best;
+        const title = 'Best target';
         // until a target is found: the initial values, invalid (-1) like the bot's
         const found = best && best.target;
         const target = found ? best.target : { row: -1, col: -1 };
         const boxes = found ? best.boxes : -1;
         const distance = found ? best.distance : -1;
-        panelText(`${cellLabel(target.row, target.col)} · ${boxes} ${boxes === 1 ? 'box' : 'boxes'} · distance ${distance}`,
-            x, y, 25, found ? '#ffffff' : 'rgba(255, 255, 255, 0.6)');
+        const details = `${cellLabel(target.row, target.col)}   ${boxes} ${boxes === 1 ? 'box' : 'boxes'}   distance ${distance}`;
+        // one line: title and details smaller together when they do not fit
+        const width = textWidth(title, ts(25), 'bold') + ts(16) + textWidth(details, ts(25));
+        const size = ts(25) * Math.min(1, (PANEL_RIGHT - PANEL_LEFT) / width);
+        const x = PANEL_LEFT + panelText(title, PANEL_LEFT, y, size, '#ffffff', 'bold') + size * 16 / 25;
+        panelText(details, x, y, size, found ? '#ffffff' : 'rgba(255, 255, 255, 0.6)');
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.fillRect(PANEL_LEFT, 210, PANEL_RIGHT - PANEL_LEFT, 2);
+        ctx.fillRect(PANEL_LEFT, rows.line, PANEL_RIGHT - PANEL_LEFT, 2);
     }
 
     function sectionTitle(text, box) {
-        panelText(text, box.x, box.y + 12, 22, '#ffffff', 'bold');
+        panelText(text, box.x, box.y + ts(12), ts(22), '#ffffff', 'bold', 'left', box.w);
     }
 
     // The frontier priority queue, in the order the entries will be popped (next one on top)
     function drawQueue(snapshot) {
         const box = panelBoxes().queue;
         sectionTitle('Queue', box);
-        panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
-        panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, QUEUE_F_HEAD, '', 'right');
+        panelText('cell', box.x + 26, box.y + ts(46), ts(17), 'rgba(255, 255, 255, 0.6)');
+        panelText('f = g + h', box.x + box.w - 4, box.y + ts(46), ts(17), QUEUE_F_HEAD, '', 'right');
         const entries = snapshot ? snapshot.queue : [];
-        const top = box.y + 64;
+        const top = box.y + ts(64);
         const avail = box.y + box.h - top;
         if (!entries.length) {
-            panelText('empty', box.x + 26, top + 18, 20, 'rgba(255, 255, 255, 0.5)');
+            panelText('empty', box.x + 26, top + ts(18), ts(20), 'rgba(255, 255, 255, 0.5)');
             return;
         }
-        const rowH = Math.max(22, Math.min(40, Math.floor(avail / entries.length)));
+        const rowH = Math.max(Math.round(ts(22)), Math.min(Math.round(ts(40)), Math.floor(avail / entries.length)));
         const fits = Math.floor(avail / rowH);
         const shown = entries.length > fits ? fits - 1 : entries.length;
-        const size = Math.round(Math.min(24, rowH * 0.62));
+        const size = Math.round(Math.min(ts(24), rowH * 0.62));
         for (let k = 0; k < shown; ++k) {
             const e = entries[k];
             const y = top + rowH * k;
@@ -579,7 +629,8 @@
             const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             const cy = y + h / 2 + 1;
             const fWidth = panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : QUEUE_F_COLOR, 'bold', 'right');
-            let w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
+            const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold', 'left',
+                box.w - 8 - fWidth - 8 - 30);
             if (viewOptions.indices) {
                 // (row, col) as a small subscript after the index, shrunk to fit before f
                 const sub = cellLabel(e.row, e.col);
@@ -603,9 +654,10 @@
             if (k === 0) {      // next to be popped
                 ctx.fillStyle = '#ffffff';
                 ctx.beginPath();
-                ctx.moveTo(box.x + 2, cy - 9);
-                ctx.lineTo(box.x + 16, cy);
-                ctx.lineTo(box.x + 2, cy + 9);
+                const a = Math.min(1.4, viewOptions.textScale);   // the arrow stays left of the entries
+                ctx.moveTo(box.x + 2, cy - 9 * a);
+                ctx.lineTo(box.x + 2 + 14 * a, cy);
+                ctx.lineTo(box.x + 2, cy + 9 * a);
                 ctx.fill();
             }
             hitboxes.push({ x: box.x, y, w: box.w, h, row: e.row, col: e.col });
@@ -621,7 +673,7 @@
         const box = panelBoxes().tree;
         sectionTitle('Search tree', box);
         if (!snapshot) return;
-        const area = { x: box.x, y: box.y + 34, w: box.w, h: box.h - 34 };
+        const area = { x: box.x, y: box.y + ts(34), w: box.w, h: box.h - ts(34) };
 
         const children = new Map();
         for (let i = 0; i < snapshot.parent.length; ++i) {
@@ -684,7 +736,7 @@
         // Node size. With cell indices every node is a label sized to fit its slot (never
         // hidden); otherwise a circle, labelled row,col when there is room.
         const labelled = viewOptions.indices;
-        let radius = Math.max(3, Math.min(26, Math.min(acrossStep, levelStep) * 0.42));
+        let radius = Math.max(3, Math.min(ts(26), Math.min(acrossStep, levelStep) * 0.42));
         let font = 0, labelH = 0, padX = 0;
         if (labelled) {
             ctx.font = `bold 100px ${FONT}`;
@@ -692,7 +744,7 @@
             const widthPerPx = ctx.measureText('8'.repeat(digits)).width / 100;   // widest index in this tree
             const wide = vertical ? acrossStep : levelStep;           // room for the label's width
             const tall = vertical ? levelStep : acrossStep;           // room for its height
-            font = Math.floor(Math.min(22, (wide - 14) / widthPerPx, (tall - 12) * 0.75));
+            font = Math.floor(Math.min(ts(22), (wide - 14) / widthPerPx, (tall - 12) * 0.75));
             font = Math.max(9, font);
             // room around the index; less only where the tree is too crowded for it
             padX = Math.max(4, Math.min(14, wide - 2 - font * widthPerPx));
@@ -754,7 +806,7 @@
             const ink = flag === FLAG_VISITED ? '#ffffff' : '#1b1f27';
             if (labelled) {
                 panelText(String(i), x, y + 1, font, ink, 'bold', 'center');
-            } else if (size >= 12) {   // smaller nodes: the cell shows on hover
+            } else if (size >= Math.max(8, ts(12))) {   // smaller nodes: the cell shows on hover
                 panelText(`${row},${col}`, x, y + 1, size, ink, 'bold', 'center');
             }
             const hit = { x: Math.min(b.x, x - 8), y: Math.min(b.y, y - 8), w: Math.max(b.w, 16), h: Math.max(b.h, 16) };
@@ -1037,6 +1089,9 @@
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
             if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts (Ctrl+D, ...) alone
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
+            if (e.key === '+' || e.key === '=') { changeTextScale(0.1); return; }
+            if (e.key === '-' || e.key === '_') { changeTextScale(-0.1); return; }
+            if (e.key === '0') { changeTextScale(0); return; }
             if (e.key === '`') { toggleSteps(); return; }
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
             if (e.key === 'q' || e.key === 'Q') { setViewOption('queue', !viewOptions.queue); return; }
@@ -1201,7 +1256,7 @@
             for (const e of entries) {
                 const option = document.createElement('option');
                 option.value = e.id;
-                option.textContent = e.title;
+                option.textContent = HSReplay.aliasText(e.title);
                 group.appendChild(option);
             }
             select.appendChild(group);
@@ -1251,6 +1306,12 @@
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
+            });
+        }
+        for (const [id, step] of [['text-smaller', -0.1], ['text-larger', 0.1], ['text-size', 0]]) {
+            $(id).addEventListener('click', (e) => {
+                changeTextScale(step);
+                e.currentTarget.blur();   // Space keeps stepping instead of pressing the button again
             });
         }
         $('tree-layout').addEventListener('change', (e) => {

@@ -7,6 +7,11 @@
     const WIDTH = 13;
     const HEIGHT = 11;
     const BASE_RANGE = 3;
+    // Names shown instead of the CodinGame account a replay was played with
+    const NAME_ALIASES = { Di_Test: 'Di_Masta' };
+    const aliasName = (name) => NAME_ALIASES[name] || name;
+    // a replay title ("A vs B (id)") with the aliases applied
+    const aliasText = (text) => String(text).replace(/[^\s()]+/g, aliasName);
 
     // Dynamic part of a keyframe view, starting at line index i.
     function parseState(lines, i, playerCount) {
@@ -40,7 +45,7 @@
 
     function agentNames(replay) {
         return replay.agents.map((a) => {
-            if (a.codingamer) return a.codingamer.pseudo;
+            if (a.codingamer) return aliasName(a.codingamer.pseudo);
             if (a.arenaboss) return a.arenaboss.nickname;
             return `Player ${a.index}`;
         });
@@ -114,12 +119,12 @@
 
     // Accepts either a raw CodinGame replay or an already converted one.
     function toReplayData(json) {
-        if (json && Array.isArray(json.turns)) return json;
+        if (json && Array.isArray(json.turns)) return { ...json, names: (json.names || []).map(aliasName) };
         if (json && Array.isArray(json.frames)) return convertReplay(json);
         throw new Error('Unrecognized replay file');
     }
 
-    const api = { convertReplay, toReplayData };
+    const api = { convertReplay, toReplayData, aliasName, aliasText };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HSReplay = api;
 })(this);

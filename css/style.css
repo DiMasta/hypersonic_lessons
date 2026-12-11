@@ -408,3 +408,18 @@ html, body {
 #toast[hidden] {
     display: none;
 }
+
+/* Text size: − 100% + */
+#menu .stepper {
+    display: flex;
+    gap: 8px;
+}
+
+#menu .stepper button.small {
+    padding: 0;
+    width: 52px;
+}
+
+#menu .stepper #text-size {
+    width: 92px;
+}
