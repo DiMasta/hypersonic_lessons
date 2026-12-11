@@ -659,12 +659,13 @@
     // step, and spread over the panel; fit < 1 makes it all smaller when it does not fit.
     const HEADER_LABEL = 17, HEADER_VALUE = 30, HEADER_GAP = 8;
     function headerLayout() {
-        // as many digits as the turn / search allows (columns move only when that changes)
-        const most = (n) => { const d = '8'.repeat(String(n).length); return `${d} / ${d}`; };
+        // sized for the largest values there can be (at most 200 turns, and searches and
+        // iterations up to the 143 cells), so the columns never move from step to step
+        const most = '888 / 888';
         const columns = [
-            [['TURN', most(replay.turns.length)], ['BEST TARGET', '(88, 88)']],
-            [['A* SEARCH', most(runCount(state.turn))], ['BOXES', '-8']],
-            [['ITERATION', most(lastIter(state.turn, state.run))], ['DISTANCE', '-88']],
+            [['TURN', most], ['BEST TARGET', '(88, 88)']],
+            [['A* SEARCH', most], ['BOXES', '-88']],
+            [['ITERATION', most], ['DISTANCE', '-88']],
         ];
         const panelW = PANEL_RIGHT - PANEL_LEFT;
         const widths = columns.map((cells) => Math.max(...cells.map(([label, value]) =>

@@ -26,7 +26,7 @@ The board on the right:
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 
-* a two-line header, each value after its label, in shared columns: the current **turn**, **A* search** and **iteration**,
+* a two-line header, each value after its label, in shared columns that stay put from step to step (sized for the largest values): the current **turn**, **A* search** and **iteration**,
   then the **best target** found so far, its
   **boxes** in range and **distance**. Every turn starts with
   search 0: the board as the turn begins, before the first A* search (no target, no
