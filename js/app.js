@@ -550,12 +550,10 @@
     // Heights in the panel's header follow the text size.
     function panelRows() {
         const k = viewOptions.textScale * headerLayout().fit;   // the header's text size
-        const label = 66 + 10 * k;          // TURN / A* SEARCH / ITERATION
-        const value = label + 36 * k;
-        const bestLabel = value + 50 * k;   // BEST TARGET / BOXES / DISTANCE
-        const bestValue = bestLabel + 36 * k;
-        const line = bestValue + 30 * k;    // separator
-        return { label, value, bestLabel, bestValue, line, top: line + 24 };
+        const first = 70 + 26 * k;          // baseline of TURN / A* SEARCH / ITERATION
+        const second = first + 46 * k;      // baseline of BEST TARGET / BOXES / DISTANCE
+        const line = second + 22 * k;       // separator
+        return { first, second, line, top: line + 24 };
     }
 
     // The queue widens with the text size (its text grows in any case).
@@ -647,31 +645,33 @@
         return ctx.measureText(text).width;
     }
 
-    // Columns of the header, sized for the widest values it can show (so they stay put
-    // from step to step): a third (a quarter) of the panel apart, or further when the text
-    // needs it; fit < 1 makes all of it smaller when it still does not fit.
-    const HEADER_LABEL = 19, HEADER_VALUE = 36;
+    // Header: two lines in shared columns, each value after its label – the step on screen
+    // (turn, A* search, iteration; in pseudo-code mode the line) and the best target.
+    // Columns are sized for the widest values they can show, so they stay put from step to
+    // step, and spread over the panel; fit < 1 makes it all smaller when it does not fit.
+    const HEADER_LABEL = 17, HEADER_VALUE = 30, HEADER_GAP = 8;
     function headerLayout() {
-        const turns = replay ? replay.turns.length : 200;
+        // as many digits as the turn / search allows (columns move only when that changes)
+        const most = (n) => { const d = '8'.repeat(String(n).length); return `${d} / ${d}`; };
         const columns = [
-            [['TURN', `${turns} / ${turns}`], ['BEST TARGET', '(88, 88)']],
-            [['A* SEARCH', '88 / 88'], ['BOXES', '-8']],
-            [['ITERATION', '888 / 888'], ['DISTANCE', '-88']],
+            [['TURN', most(replay.turns.length)], ['BEST TARGET', '(88, 88)']],
+            [['A* SEARCH', most(runCount(state.turn))], ['BOXES', '-8']],
+            [['ITERATION', most(lastIter(state.turn, state.run))], ['DISTANCE', '-88']],
         ];
-        if (codeMode()) columns.push([['LINE', '8888 / 8888']]);
+        if (codeMode()) columns.push([['LINE', most(lastStep(state.turn, state.run))]]);
         const panelW = PANEL_RIGHT - PANEL_LEFT;
-        const colW = panelW / columns.length;
-        const widths = columns.map((cells) => Math.max(...cells.map(([label, value]) => Math.max(
-            textWidth(label, ts(HEADER_LABEL), 'bold'), textWidth(value, ts(HEADER_VALUE), 'bold')))));
-        const steps = widths.slice(0, -1).map((w) => Math.max(colW, w + ts(28)));
-        const fit = Math.min(1, panelW / (steps.reduce((a, b) => a + b, 0) + widths[widths.length - 1]));
+        const widths = columns.map((cells) => Math.max(...cells.map(([label, value]) =>
+            textWidth(label, ts(HEADER_LABEL), 'bold') + ts(HEADER_GAP) + textWidth(value, ts(HEADER_VALUE), 'bold'))));
+        const used = widths.reduce((a, b) => a + b, 0);
+        const minGap = ts(20);
+        const fit = Math.min(1, panelW / (used + minGap * (columns.length - 1)));
+        // the room left goes between the columns (not more than 3 gaps' worth)
+        const gap = Math.min(minGap * 3, (panelW - used * fit) / (columns.length - 1));
         const x = [PANEL_LEFT];
-        steps.forEach((step, k) => x.push(x[k] + step * fit));
+        widths.slice(0, -1).forEach((w, k) => x.push(x[k] + w * fit + gap));
         return { x, fit };
     }
 
-    // Header: two rows of the same grid – the step on screen (turn, A* search, iteration,
-    // in pseudo-code mode the line) and the best target known at this step.
     function drawHeader(best) {
         const runs = runCount(state.turn);
         const stepRow = [
@@ -690,17 +690,24 @@
         ];
         const { x, fit } = headerLayout();
         const rows = panelRows();
-        const panelW = PANEL_RIGHT - PANEL_LEFT;
-        const drawRow = (row, labelY, valueY, valueColor) => {
-            row.forEach(([label, value], k) => {
-                panelText(label, x[k], labelY, ts(HEADER_LABEL) * fit, 'rgba(255, 255, 255, 0.6)', 'bold');
-                panelText(value, x[k], valueY, ts(HEADER_VALUE) * fit, valueColor, 'bold');
+        const k = viewOptions.textScale * fit;
+        const drawRow = (row, y, valueColor) => {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            row.forEach(([label, value], i) => {
+                ctx.font = `bold ${HEADER_LABEL * k}px ${FONT}`;
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.fillText(label, x[i], y);
+                const vx = x[i] + ctx.measureText(label).width + HEADER_GAP * k;
+                ctx.font = `bold ${HEADER_VALUE * k}px ${FONT}`;
+                ctx.fillStyle = valueColor;
+                ctx.fillText(value, vx, y);
             });
         };
-        drawRow(stepRow, rows.label, rows.value, '#ffffff');
-        drawRow(bestRow, rows.bestLabel, rows.bestValue, found ? '#ffffff' : 'rgba(255, 255, 255, 0.45)');
+        drawRow(stepRow, rows.first, '#ffffff');
+        drawRow(bestRow, rows.second, found ? '#ffffff' : 'rgba(255, 255, 255, 0.45)');
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.fillRect(PANEL_LEFT, rows.line, panelW, 2);
+        ctx.fillRect(PANEL_LEFT, rows.line, PANEL_RIGHT - PANEL_LEFT, 2);
     }
 
     // Draws a panel section at the text size: laid out in a box 1 / textScale as large,
