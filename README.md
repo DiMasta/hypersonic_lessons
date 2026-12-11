@@ -14,8 +14,8 @@ The board on the right:
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
   its depth. The target cell shows the boxes in its range (as the bot counts them) as
-  small crates laid out like dice pips, under the red fill, and thin dashed lines run
-  from it to those boxes.
+  small crates laid out like dice pips, under the red fill, and thin orange dashed lines
+  run from it to those boxes.
 * Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
   in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
   the search tree and the queue name cells by their index, and every tree node is
@@ -30,7 +30,8 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   search 0: the board as the turn begins, before the first A* search (no target, no
   iterations);
 * the **best target** found so far, on one line: cell `(row, col)`, boxes in range,
-  distance;
+  distance. Until a target is found it shows the bot's invalid start values,
+  `(-1, -1) · -1 boxes · distance -1`;
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
   downwards (vertical layout, default) or to the right (horizontal layout);
@@ -51,7 +52,7 @@ uses the whole width of the panel. The browser remembers these choices.
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
   cell to the target is drawn as a red line. A left click hides the tooltip, the line
   and the dashed lines to the boxes; the next click shows them again.
-* **Steps** window (faint slider icon in the top left corner, or `S`): a slider with
+* **Steps** window (faint slider icon in the top left corner, or `` ` ``): a slider with
   step buttons (⏮ ⏭) for the turn, the A* search and the A* iteration, plus a
   play / pause button (▶) for each:
   * iteration ▶ plays the whole animation, every A* iteration of every search and turn;
@@ -65,9 +66,10 @@ uses the whole width of the panel. The browser remembers these choices.
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
     windows and the tooltip).
-* Keyboard: `←`/`→` previous / next A* iteration, `↑`/`↓` previous / next A* search,
+* Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
+  `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `S` Steps window, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
+  `` ` `` Steps window, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
   tree / the queue / the cell indices, `L` switches the tree layout.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).

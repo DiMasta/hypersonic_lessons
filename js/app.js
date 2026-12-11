@@ -27,6 +27,8 @@
     const TARGET_RING = '#ff3030';
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
+    const BOX_LINE_COLOR = '#ff9a1f';    // dashed lines from the target to its boxes
+    const CELL_INDEX_COLOR = '#8fe3ff';  // cell indices in the cells' top left corners
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
     const canvas = document.getElementById('view');
@@ -247,7 +249,7 @@
         const cy = (row) => cellY(row) + CELL / 2;
         ctx.save();
         ctx.lineCap = 'round';
-        for (const [color, width] of [['rgba(0, 0, 0, 0.8)', 6], ['#ffffff', 3]]) {
+        for (const [color, width] of [['rgba(0, 0, 0, 0.8)', 6], [BOX_LINE_COLOR, 3]]) {
             ctx.strokeStyle = color;
             ctx.fillStyle = color;
             ctx.lineWidth = width;
@@ -275,7 +277,7 @@
         for (let row = 0; row < HEIGHT; ++row) {
             for (let col = 0; col < WIDTH; ++col) {
                 outlinedText(String(cellIndex(row, col)), cellX(col) + 5, cellY(row) + 4,
-                    `bold 18px ${FONT}`, '#ffffff', '#000000', 4);
+                    `bold 18px ${FONT}`, CELL_INDEX_COLOR, '#000000', 4);
             }
         }
         ctx.textAlign = 'center';
@@ -482,13 +484,13 @@
         const y = 182;
         let x = PANEL_LEFT;
         x += panelText('Best target', x, y, 25, '#ffffff', 'bold') + 16;
-        if (!best || !best.target) {
-            panelText('–', x, y, 25, '#ffffff');
-        } else {
-            const boxes = `${best.boxes} ${best.boxes === 1 ? 'box' : 'boxes'}`;
-            panelText(`${cellLabel(best.target.row, best.target.col)} · ${boxes} · distance ${best.distance}`,
-                x, y, 25, '#ffffff');
-        }
+        // until a target is found: the initial values, invalid (-1) like the bot's
+        const found = best && best.target;
+        const target = found ? best.target : { row: -1, col: -1 };
+        const boxes = found ? best.boxes : -1;
+        const distance = found ? best.distance : -1;
+        panelText(`${cellLabel(target.row, target.col)} · ${boxes} ${boxes === 1 ? 'box' : 'boxes'} · distance ${distance}`,
+            x, y, 25, found ? '#ffffff' : 'rgba(255, 255, 255, 0.6)');
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
         ctx.fillRect(PANEL_LEFT, 210, PANEL_RIGHT - PANEL_LEFT, 2);
     }
@@ -960,8 +962,9 @@
             // leave typing / choosing in the menu's fields alone
             const t = e.target;
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts (Ctrl+D, ...) alone
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
-            if (e.key === 's' || e.key === 'S') { toggleSteps(); return; }
+            if (e.key === '`') { toggleSteps(); return; }
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
             if (e.key === 'q' || e.key === 'Q') { setViewOption('queue', !viewOptions.queue); return; }
             if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
@@ -970,10 +973,11 @@
                 return;
             }
             let action = null;
-            if (e.key === 'ArrowRight') action = 'next-iter';
-            else if (e.key === 'ArrowLeft') action = 'prev-iter';
-            else if (e.key === 'ArrowDown') action = 'next-run';
-            else if (e.key === 'ArrowUp') action = 'prev-run';
+            const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;   // W A S D = the arrows
+            if (key === 'ArrowRight' || key === 'd') action = 'next-iter';
+            else if (key === 'ArrowLeft' || key === 'a') action = 'prev-iter';
+            else if (key === 'ArrowUp' || key === 'w') action = 'next-run';
+            else if (key === 'ArrowDown' || key === 's') action = 'prev-run';
             else if (e.key === ' ') action = e.shiftKey ? 'prev-turn' : 'next-turn';
             else if (e.key === 'PageDown') action = 'next-turn';
             else if (e.key === 'PageUp') action = 'prev-turn';
