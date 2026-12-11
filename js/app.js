@@ -18,7 +18,7 @@
         [FLAG_PATH]: 'rgba(40, 210, 80, 0.65)',
     };
     const TARGET_COLOR = 'rgba(235, 40, 40, 0.65)';
-    // Opaque versions of the flag colours for the search tree and the queue
+    // Opaque versions of the flag colours for the search tree and the frontier
     const NODE_COLORS = {
         [FLAG_VISITED]: '#3484ff',
         [FLAG_FRONTIER]: '#ffc400',
@@ -28,8 +28,8 @@
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
     const BOX_LINE_COLOR = '#d08c45';    // dashed lines from the target to its boxes: crate brown
-    const QUEUE_F_COLOR = '#6a1b9a';     // priority f in the queue (on the yellow entries)
-    const QUEUE_F_HEAD = '#d6a6f0';      // its column heading
+    const FRONTIER_F_COLOR = '#6a1b9a';     // priority f in the frontier (on the yellow entries)
+    const FRONTIER_F_HEAD = '#d6a6f0';      // its column heading
     const CELL_INDEX_COLOR = '#b4b8be';  // cell indices: a brighter grey of the floor tiles
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
     // img/PlayerFacings.png: the CodinGame viewer's idle robots, a row per player and a
@@ -546,7 +546,7 @@
     // Everything on the left is drawn on the canvas, so it is part of the saved PNG.
     const PANEL_LEFT = 30;
     const PANEL_RIGHT = PANEL_WIDTH - 30;
-    // Tree on the left, queue on the right; without the queue the tree takes it all.
+    // Tree on the left, frontier on the right; without the frontier the tree takes it all.
     // Heights in the panel's header follow the text size.
     function panelRows() {
         const k = viewOptions.textScale * headerLayout().fit;   // the header's text size
@@ -556,25 +556,33 @@
         return { first, second, line, top: line + 24 };
     }
 
-    // The queue widens with the text size (its text grows in any case).
+    // The frontier widens with the text size (its text grows in any case).
     function panelBoxes() {
         const top = panelRows().top;
         const h = 1056 - top;
         // (not with the pseudo code, which needs all the room it has)
-        const queueX = PANEL_RIGHT - (codeMode() ? 158 : Math.min(300, ts(158)));
-        const queue = { x: queueX, y: top, w: PANEL_RIGHT - queueX, h };
-        const treeW = viewOptions.queue ? queueX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
-        return { tree: { x: PANEL_LEFT, y: top, w: treeW, h }, queue };
+        const frontierX = PANEL_RIGHT - (codeMode() ? 158 : Math.min(300, ts(158)));
+        const frontier = { x: frontierX, y: top, w: PANEL_RIGHT - frontierX, h };
+        const treeW = viewOptions.frontier ? frontierX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
+        return { tree: { x: PANEL_LEFT, y: top, w: treeW, h }, frontier };
     }
 
     // View options (menu → View), remembered by the browser
     const viewOptions = {
-        tree: true, queue: true, treeLayout: 'vertical', indices: false, textScale: 1,
+        tree: true, frontier: true, treeLayout: 'vertical', indices: false, textScale: 1,
         panel: 'tree',   // left panel: 'tree' (search tree) or 'code' (pseudo code with the debugger)
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
     };
+    // views stored before the queue was called the frontier
+    function migrateView(v) {
+        if (v && 'queue' in v) {
+            if (!('frontier' in v)) v.frontier = v.queue;
+            delete v.queue;
+        }
+        return v;
+    }
     try {
-        Object.assign(viewOptions, JSON.parse(localStorage.getItem('hs-view') || '{}'));
+        Object.assign(viewOptions, migrateView(JSON.parse(localStorage.getItem('hs-view') || '{}')));
     } catch (err) {
         // no storage: defaults
     }
@@ -607,7 +615,7 @@
 
     function syncViewInputs() {
         $('show-tree').checked = viewOptions.tree;
-        $('show-queue').checked = viewOptions.queue;
+        $('show-frontier').checked = viewOptions.frontier;
         $('tree-layout').value = viewOptions.treeLayout;
         $('panel-mode').value = viewOptions.panel;
         $('coords').value = viewOptions.coords;
@@ -618,13 +626,13 @@
         $('tooltip').style.fontSize = `${ts(22)}px`;
     }
 
-    // Areas of the panel that stand for a board cell (queue entries, tree nodes), for hovering
+    // Areas of the panel that stand for a board cell (frontier entries, tree nodes), for hovering
     let hitboxes = [];
 
     const cellIndex = (row, col) => row * WIDTH + col;
     const cellLabel = (row, col) => (viewOptions.coords === 'rc' ? `(${row}, ${col})` : `(${col}, ${row})`);
     const pairLabel = (row, col) => (viewOptions.coords === 'rc' ? `${row},${col}` : `${col},${row}`);
-    // queue and tree name a cell by its index when the indices are visible
+    // frontier and tree name a cell by its index when the indices are visible
     const nodeLabel = (row, col) => (viewOptions.indices ? String(cellIndex(row, col)) : cellLabel(row, col));
     const isHovered = (row, col) => !!hover && hover.row === row && hover.col === col;
 
@@ -733,18 +741,18 @@
         panelText(text, box.x, box.y + 12, 22, '#ffffff', 'bold', 'left', box.w);
     }
 
-    // The frontier priority queue, in the order the entries will be popped (next one on top)
-    function drawQueue(snapshot) {
-        inPanelScale(panelBoxes().queue, (box) => drawQueueIn(box, snapshot));
+    // The frontier (a priority queue), in the order the entries will be popped (next one on top)
+    function drawFrontier(snapshot) {
+        inPanelScale(panelBoxes().frontier, (box) => drawFrontierIn(box, snapshot));
     }
 
-    function drawQueueIn(box, snapshot) {
-        sectionTitle('Queue', box);
-        const fHead = panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, QUEUE_F_HEAD, '', 'right');
+    function drawFrontierIn(box, snapshot) {
+        sectionTitle('Frontier', box);
+        const fHead = panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, FRONTIER_F_HEAD, '', 'right');
         if (26 + textWidth('cell', 17) + 8 < box.w - 4 - fHead) {
             panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
         }
-        const entries = snapshot ? snapshot.queue : [];
+        const entries = snapshot ? snapshot.frontier : [];
         const top = box.y + 64;
         const avail = box.y + box.h - top;
         if (!entries.length) {
@@ -769,7 +777,7 @@
             }
             const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             const cy = y + h / 2 + 1;
-            const fWidth = panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : QUEUE_F_COLOR, 'bold', 'right');
+            const fWidth = panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : FRONTIER_F_COLOR, 'bold', 'right');
             const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold', 'left',
                 box.w - 8 - fWidth - 8 - 30);
             if (viewOptions.indices) {
@@ -992,7 +1000,7 @@
     };
     const CUR_COLOR = '#22d3ee';       // the cell popped by the search (cur)
     const N_COLOR = '#ffffff';         // the neighbour being looked at (n), before the check
-    const OK_COLOR = '#3ddc5f';        // check passed / pushed into the queue
+    const OK_COLOR = '#3ddc5f';        // check passed / pushed into the frontier
     const NO_COLOR = '#ff4d4d';        // check failed
     const CELL_MARK_COLOR = '#ff5cf0'; // backtracking (cell)
     const PUSHED_COLOR = OK_COLOR;
@@ -1003,7 +1011,7 @@
     const cellText = (c) => (c ? cellLabel(c.row, c.col) : 'none');
     const tick = (v) => (v ? '✓' : '✗');
 
-    // the cell just pushed into the queue (outlined in the queue)
+    // the cell just pushed into the frontier (outlined there)
     function isPushed(snapshot, e) {
         if (!codeMode() || !snapshot || !snapshot.info || !snapshot.info.pushed || e.outdated) return false;
         if (snapshot.line !== L.PUSH && snapshot.line !== L.PUSH_SOURCE) return false;
@@ -1052,7 +1060,7 @@
         if (line === L.COND) {
             // each part of the condition, ✓ when it holds
             let check = `walkable(n) ${tick(info.walk)}  not visited[n] ${tick(!info.seen)}`;
-            check += info.queued
+            check += info.nInFrontier
                 ? `  g < g[n]: ${vars.g} < ${info.oldG} ${tick(info.shorter)}`
                 : '  n ∉ frontier ✓';
             rows.push(['check', check, true]);
@@ -1149,7 +1157,7 @@
                 const color = noteColor;
                 ctx.font = `bold 13px ${FONT}`;
                 const w = ctx.measureText(note).width + 12;
-                // may use the gap before the queue
+                // may use the gap before the frontier
                 const right = b.x + b.w + 18 / scale;
                 const x = Math.max(noteY.end + 10, right - w);
                 if (note && x + w <= right) {
@@ -1265,7 +1273,7 @@
         if (line >= L.BT_START && line <= L.BT_NEXT && vars.cell) markCell(vars.cell, CELL_MARK_COLOR, 'cell', false);
     }
 
-    // Outline of the board cell hovered in the queue or the tree
+    // Outline of the board cell hovered in the frontier or the tree
     function drawCellHighlight(cell) {
         ctx.lineWidth = 9;
         ctx.strokeStyle = '#000000';
@@ -1332,7 +1340,7 @@
             if (codeMode()) drawCode(snapshot, view.target);
             else drawTree(snapshot, view.target);
         }
-        if (viewOptions.queue) drawQueue(snapshot);
+        if (viewOptions.frontier) drawFrontier(snapshot);
         if (hover && hover.fromPanel) drawCellHighlight(hover);
         // the Manhattan line is shown and hidden together with the tooltip (left click)
         if (hover && tooltipEnabled && view.target && snapshot) {
@@ -1583,7 +1591,7 @@
             if (e.key === '0') { changeTextScale(0); return; }
             if (e.key === '`') { toggleSteps(); return; }
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
-            if (e.key === 'q' || e.key === 'Q') { setViewOption('queue', !viewOptions.queue); return; }
+            if ('fFqQ'.includes(e.key)) { setViewOption('frontier', !viewOptions.frontier); return; }
             if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
             if (e.key === 'l' || e.key === 'L') {
                 setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
@@ -1702,7 +1710,7 @@
         tooltip.innerHTML = html;
         tooltip.hidden = false;
 
-        // keep the tooltip on the stage: flip to the left/top near the edges. For a queue entry
+        // keep the tooltip on the stage: flip to the left/top near the edges. For a frontier entry
         // or tree node it goes next to the board cell, so it does not cover the panel.
         const w = tooltip.offsetWidth, h = tooltip.offsetHeight;
         let left, top;
@@ -1804,7 +1812,7 @@
         $('state-load').addEventListener('click', () => loadState(Number($('state-select').value)));
         $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
-        for (const [id, key] of [['show-tree', 'tree'], ['show-queue', 'queue'], ['show-indices', 'indices']]) {
+        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
@@ -2026,7 +2034,7 @@
             clearCaches();
             $('player-select').value = String(myId);
         }
-        Object.assign(viewOptions, s.view);
+        Object.assign(viewOptions, migrateView({ ...s.view }));
         storeViewOptions();
         syncViewInputs();
         const clamp = (v, max) => Math.min(Math.max(0, v), max);

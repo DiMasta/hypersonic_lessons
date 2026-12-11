@@ -156,8 +156,8 @@
             for (let i = 0; i < flags.length; ++i) {
                 flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
             }
-            // queue entries in pop order; outdated: the cell was expanded already or has a better copy
-            const queue = popOrder(frontier.c).map(({ r, c, h }) => {
+            // frontier entries in pop order; outdated: the cell was expanded already or has a better copy
+            const order = popOrder(frontier.c).map(({ r, c, h }) => {
                 const i = idx(r, c);
                 return { row: r, col: c, f: h, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
             });
@@ -169,7 +169,7 @@
                 depth: Array.from(depth),
                 parent: Array.from(parent),
                 linked: Array.from(linked),
-                queue, iterations, pathLength, final, current,
+                frontier: order, iterations, pathLength, final, current,
                 source: { row: source.row, col: source.col },
             };
         };
@@ -266,7 +266,7 @@
             for (let i = 0; i < N; ++i) {
                 flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
             }
-            const queue = popOrder(frontier.c).map(({ r, c, h }) => {
+            const order = popOrder(frontier.c).map(({ r, c, h }) => {
                 const i = idx(r, c);
                 return { row: r, col: c, f: h, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
             });
@@ -278,7 +278,7 @@
                 depth: Array.from(depth),
                 parent: Array.from(parent),
                 linked: Array.from(linked),
-                queue, iterations, pathLength,
+                frontier: order, iterations, pathLength,
                 source: { row: source.row, col: source.col },
                 line, step, info: info || {}, vars: { ...vars },
             };
@@ -337,11 +337,11 @@
                 if (at(LINE.NEW_G)) return result;
                 const walk = walkable(chars[nr][nc]);
                 const seen = !!visited[ni];
-                const queued = !!inFrontier[ni];
-                const shorter = queued && g < depth[ni];
-                const ok = walk && !seen && (!queued || shorter);
+                const nInFrontier = !!inFrontier[ni];
+                const shorter = nInFrontier && g < depth[ni];
+                const ok = walk && !seen && (!nInFrontier || shorter);
                 vars.ok = ok;
-                if (at(LINE.COND, { walk, seen, queued, shorter, oldG: depth[ni], result: ok })) return result;
+                if (at(LINE.COND, { walk, seen, nInFrontier, shorter, oldG: depth[ni], result: ok })) return result;
                 if (!ok) continue;
                 const oldParent = cellOf(parent[ni]);
                 parent[ni] = ci;

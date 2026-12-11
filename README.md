@@ -18,7 +18,7 @@ The board on the right:
   run from a dot in its centre to those boxes.
 * Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
   in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
-  the search tree and the queue name cells by their index (the queue adds `(row, col)`
+  the search tree and the frontier name cells by their index (the frontier adds the cell
   as a small subscript), and every tree node is labelled whatever the size of the tree.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
@@ -37,7 +37,7 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
   downwards (vertical layout, default) or to the right (horizontal layout);
-* the **queue**: the frontier priority queue in the order the entries will be popped
+* the **frontier** (a priority queue), in the order the entries will be popped
   (▶ = next), with each entry's priority `f = g + h` (depth + Manhattan distance, in purple).
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
@@ -63,8 +63,8 @@ each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓ n ∉ fron
 * `cur` (cyan), `n` (dashed: white, then green / red with the check's result), `cell`
   (magenta, while backtracking) and `source` (at the start) are outlined on the board;
 * every reached cell has an **arrow to its parent** (yellow when just set, green on the
-  path); depths, flags and the queue change line by line (a pushed entry is outlined in
-  green in the queue).
+  path); depths, flags and the frontier change line by line (a pushed entry is outlined in
+  green in the frontier).
 
 Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
 `while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
@@ -74,16 +74,16 @@ step next to the iteration, and the URL hash gets the line step too
 search (the iteration).
 
 The pseudo code takes the width it needs, so with larger text it grows only as far as the
-panel allows (the queue keeps its normal width in this mode).
+panel allows (the frontier keeps its normal width in this mode).
 
 ### Hovering and view options
 
-Hovering a queue entry or a tree node outlines its cell on the board, and hovering a
-board cell highlights its tree node and queue entries. The tree and the queue can be
-hidden, and the tree layout changed, in the menu (*View*); without the queue the tree
+Hovering a frontier entry or a tree node outlines its cell on the board, and hovering a
+board cell highlights its tree node and frontier entries. The tree and the frontier can be
+hidden, and the tree layout changed, in the menu (*View*); without the frontier the tree
 uses the whole width of the panel. The browser remembers these choices.
 
-* Hovering a cell (on the board, in the tree or in the queue) turns its row and column
+* Hovering a cell (on the board, in the tree or in the frontier) turns its row and column
   indices on the board's edges red and shows a tooltip: column / row index, depth, parent,
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
@@ -104,9 +104,9 @@ uses the whole width of the panel. The browser remembers these choices.
     and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
     so each device has its own list;
   * *View* – left panel: search tree or pseudo code (`Ctrl+D`), show / hide the tree / code
-    (`T`), the queue (`Q`) and the cell indices (`I`), coordinates `(column, row)` or
+    (`T`), the frontier (`F`) and the cell indices (`I`), coordinates `(column, row)` or
     `(row, column)` (`X`), text size − / + (also `Ctrl` + mouse wheel; 50–200 %, the middle button goes back to
-    100 %; the queue, the tree and the pseudo code grow with it as far as their room
+    100 %; the frontier, the tree and the pseudo code grow with it as far as their room
     allows), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
@@ -114,8 +114,8 @@ uses the whole width of the panel. The browser remembers these choices.
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
-  tree / the queue / the cell indices, `L` switches the tree layout, `+` / `-` larger /
+  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `F` / `I` show or hide the search
+  tree / the frontier / the cell indices, `L` switches the tree layout, `+` / `-` larger /
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
   pseudo code, `X` coordinates
   order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
@@ -234,6 +234,6 @@ so browsers do not keep using cached copies from GitHub Pages.
   marks the cells hit by enemy bombs, picks the empty cell with the most boxes in range
   (ties broken by the shortest A* path) and moves there, then bombs on arrival. The A*
   updates a frontier cell when it finds a shorter path to it (a new copy is pushed to
-  the priority queue and outdated copies are skipped when popped).
+  the frontier – a priority queue – and outdated copies are skipped when popped).
   Build with `g++ -std=c++20 -O2 bots/wood1/main.cpp`; define `REDIRECT_INPUT` to read
   `input.txt` and write `output.txt` instead of stdin/stdout.
