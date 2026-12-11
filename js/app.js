@@ -28,7 +28,7 @@
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
     const BOX_LINE_COLOR = '#ff9a1f';    // dashed lines from the target to its boxes
-    const CELL_INDEX_COLOR = '#8fe3ff';  // cell indices in the cells' top left corners
+    const CELL_INDEX_COLOR = '#b4b8be';  // cell indices: a brighter grey of the floor tiles
     const PLAYER_COLORS = ['#ff9a1f', '#ff2d6a', '#3fd3ff', '#9bff3f'];
 
     const canvas = document.getElementById('view');
@@ -426,13 +426,17 @@
         // no storage: defaults
     }
 
-    function setViewOption(key, value) {
-        viewOptions[key] = value;
+    function storeViewOptions() {
         try {
             localStorage.setItem('hs-view', JSON.stringify(viewOptions));
         } catch (err) {
             // not remembered
         }
+    }
+
+    function setViewOption(key, value) {
+        viewOptions[key] = value;
+        storeViewOptions();
         syncViewInputs();
         if (hover && hover.fromPanel) hover = null;
         render();
@@ -959,6 +963,11 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); return; }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
+                e.preventDefault();   // instead of the browser's "Save page"
+                saveState();
+                return;
+            }
             // leave typing / choosing in the menu's fields alone
             const t = e.target;
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
@@ -1165,6 +1174,14 @@
 
         $('save-png').addEventListener('click', savePng);
         $('steps-button').addEventListener('click', () => toggleSteps());
+        fillStateSelect();
+        $('state-select').addEventListener('change', (e) => {
+            const number = Number(e.target.value);
+            if (number) loadState(number);
+            else fillStateSelect();
+        });
+        $('state-load').addEventListener('click', () => loadState(Number($('state-select').value)));
+        $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
         for (const [id, key] of [['show-tree', 'tree'], ['show-queue', 'queue'], ['show-indices', 'indices']]) {
             $(id).addEventListener('change', (e) => {
@@ -1281,7 +1298,8 @@
         await loadReplay(id);
     }
 
-    async function loadReplay(id) {
+    /** Loads replay `id` for `player`; false when it could not be loaded. */
+    async function loadReplay(id, player = 0) {
         stop();
         setStatus('Loading…');
         let result;
@@ -1290,12 +1308,119 @@
         } catch (err) {
             showReplayInList(replayId);   // keep showing the replay that is still loaded
             showLoadError(id, err);
-            return;
+            return false;
         }
-        setReplay(result.data, id, 0);
+        setReplay(result.data, id, player);
         showReplayInList(id);
         setStatus(`Loaded replay ${id}: ${result.data.turns.length} turns`);
         render();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- saved states
+    // Ctrl+S puts the current step (replay, player, turn, search, iteration) and view
+    // (View options, tooltip and lines on / off) on top of a list kept by the browser;
+    // the menu's Saved states list brings one back.
+    const STATES_KEY = 'hs-states';
+    let savedStates = [];
+    try {
+        savedStates = JSON.parse(localStorage.getItem(STATES_KEY) || '[]');
+        if (!Array.isArray(savedStates)) savedStates = [];
+    } catch (err) {
+        savedStates = [];
+    }
+
+    function storeStates() {
+        try {
+            localStorage.setItem(STATES_KEY, JSON.stringify(savedStates));
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    const stepText = (s) => `turn ${s.turn + 1} · search ${s.run} · iteration ${s.iter}`;
+
+    function fillStateSelect(selected) {
+        const select = $('state-select');
+        select.innerHTML = '';
+        const first = document.createElement('option');
+        first.value = '';
+        first.textContent = savedStates.length ? 'Choose a saved state…' : 'None yet – Ctrl+S saves one';
+        select.appendChild(first);
+        for (const s of savedStates) {   // newest first
+            const option = document.createElement('option');
+            option.value = String(s.number);
+            option.textContent = `${s.number}. ${stepText(s)} · replay ${s.replay}`;
+            select.appendChild(option);
+        }
+        select.value = selected ? String(selected) : '';
+        $('state-load').disabled = !select.value;
+        $('state-delete').disabled = !select.value;
+    }
+
+    function saveState() {
+        const number = savedStates.reduce((m, s) => Math.max(m, s.number), 0) + 1;
+        const entry = {
+            number,
+            replay: replayId,
+            player: myId,
+            turn: state.turn,
+            run: state.run,
+            iter: state.iter,
+            view: { ...viewOptions },
+            overlays: tooltipEnabled,
+            savedAt: new Date().toISOString(),
+        };
+        savedStates.unshift(entry);
+        const kept = storeStates();
+        fillStateSelect();
+        showToast(kept
+            ? `Saved state ${number}: ${stepText(entry)}`
+            : `State ${number} saved until the page is closed (the browser does not allow storage)`);
+    }
+
+    async function loadState(number) {
+        const s = savedStates.find((e) => e.number === number);
+        if (!s) return;
+        stop();
+        if (s.replay !== replayId) {
+            if (!(await loadReplay(s.replay, s.player))) return;
+        } else if (s.player !== myId && s.player < replay.names.length) {
+            myId = s.player;
+            turnCache.clear();
+            $('player-select').value = String(myId);
+        }
+        const clamp = (v, max) => Math.min(Math.max(0, v), max);
+        state.turn = clamp(s.turn, lastTurn());
+        state.run = clamp(s.run, runCount(state.turn));
+        state.iter = clamp(s.iter, lastIter(state.turn, state.run));
+        Object.assign(viewOptions, s.view);
+        storeViewOptions();
+        syncViewInputs();
+        tooltipEnabled = s.overlays !== false;
+        hover = null;
+        render();
+        fillStateSelect(number);
+        setStatus(`Loaded state ${number}: ${stepText(s)}`);
+    }
+
+    function deleteState() {
+        const number = Number($('state-select').value);
+        if (!number) return;
+        savedStates = savedStates.filter((e) => e.number !== number);
+        storeStates();
+        fillStateSelect();
+        setStatus(`Deleted state ${number}`);
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+        const toast = $('toast');
+        toast.textContent = text;
+        toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toast.hidden = true; }, 2500);
     }
 
     // ---------------------------------------------------------------- saved replays

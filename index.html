@@ -4,12 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=22">
+    <link rel="stylesheet" href="css/style.css?v=23">
 </head>
 <body>
     <div id="stage">
         <canvas id="view" width="1920" height="1080"></canvas>
         <div id="tooltip" hidden></div>
+        <div id="toast" hidden></div>
         <button id="menu-button" title="Menu (M)">&#9776;</button>
         <div id="menu" class="slider-host" hidden>
             <div class="menu-head">
@@ -33,6 +34,15 @@
                     <select id="player-select"></select>
                 </div>
                 <div class="hint" id="replay-status"></div>
+            </section>
+            <section>
+                <h3>Saved states</h3>
+                <div class="field">
+                    <label for="state-select">State</label>
+                    <select id="state-select" title="Saved with Ctrl+S: replay, player, turn, A* search, iteration and view"></select>
+                    <button id="state-load" class="small" title="Load the chosen state">Load</button>
+                    <button id="state-delete" class="small" title="Delete the chosen state">Delete</button>
+                </div>
             </section>
             <section>
                 <h3>View</h3>
@@ -106,9 +116,9 @@
             </div>
         </div>
     </div>
-    <script src="js/config.js?v=22"></script>
-    <script src="js/core.js?v=22"></script>
-    <script src="js/replay.js?v=22"></script>
-    <script src="js/app.js?v=22"></script>
+    <script src="js/config.js?v=23"></script>
+    <script src="js/core.js?v=23"></script>
+    <script src="js/replay.js?v=23"></script>
+    <script src="js/app.js?v=23"></script>
 </body>
 </html>

@@ -61,6 +61,10 @@ uses the whole width of the panel. The browser remembers these choices.
 * **☰ Menu** (faint icon in the top left corner, or `M`):
   * *Replay* – paste a CodinGame replay link or pick a replay from the list, and choose
     *My player*, the player whose bot logic is visualized;
+  * *Saved states* – the states saved with `Ctrl+S` (newest first); choosing one brings
+    back its replay, player, turn, A* search, iteration and view (View options, tooltip
+    and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
+    so each device has its own list;
   * *View* – show / hide the search tree (`T`), the queue (`Q`) and the cell indices
     (`I`), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
@@ -69,7 +73,7 @@ uses the whole width of the panel. The browser remembers these choices.
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `` ` `` Steps window, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
+  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
   tree / the queue / the cell indices, `L` switches the tree layout.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).

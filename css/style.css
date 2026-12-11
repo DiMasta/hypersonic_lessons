@@ -383,3 +383,28 @@ html, body {
     accent-color: #3484ff;
     cursor: pointer;
 }
+
+#menu button.small:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* Short message, e.g. after Ctrl+S (HTML, so never in the saved PNG) */
+#toast {
+    position: absolute;
+    left: 1280px;
+    top: 70px;
+    transform: translateX(-50%);
+    padding: 12px 22px;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 24px;
+    color: #fff;
+    background: rgba(39, 46, 58, 0.95);
+    border: 2px solid #fff;
+    pointer-events: none;
+    z-index: 20;
+}
+
+#toast[hidden] {
+    display: none;
+}
