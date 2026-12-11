@@ -1048,11 +1048,15 @@
     }
 
     // Variables of the search at this step; changed = set by the line just executed.
-    // Stage 1 shows the search's variables and the frontier, stage 2 the backtracking's.
+    // Stage 1 shows the frontier (first) and the search's variables, stage 2 the backtracking's.
     // 'frontier' is drawn as a list of entries (see drawWatchFrontier).
     function watchRows(snap, target) {
         const rows = [];
         const { line, vars, info } = snap;
+        // the frontier first, so it stays in place while the rows below come and go
+        if (viewOptions.frontier && line < L.BT_START) {
+            rows.push(['frontier', null, line === L.POP || line === L.PUSH || line === L.PUSH_SOURCE]);
+        }
         rows.push(['target', cellText(target), false]);
         if (line >= L.BT_START) {
             rows.push(['cell', cellText(vars.cell), line === L.BT_START || line === L.BT_NEXT]);
@@ -1070,9 +1074,6 @@
                 ? `  g < g[n]: ${vars.g} < ${info.oldG} ${tick(info.shorter)}`
                 : '  n ∉ frontier ✓';
             rows.push(['check', check, true]);
-        }
-        if (viewOptions.frontier) {
-            rows.push(['frontier', null, line === L.POP || line === L.PUSH || line === L.PUSH_SOURCE]);
         }
         if (line === L.FAIL && info.result) rows.push(['return', '-1 (target not reached)', true]);
         return rows;

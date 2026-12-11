@@ -56,11 +56,12 @@ in place of the search tree, and steps through it **line by line** like a debugg
 
 The line just executed is highlighted (green / red for a condition that held / failed),
 with its value at the end of the line (`cur`, `n`, `g`, `f = g + h`, true / false…).
-Below the code, **Variables** shows `target`, `cur`, `n` (and its direction), `g`, `f`,
-each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓ n ∉ frontier ✓`, or
-`g < g[n]` for a frontier cell) and the **`frontier`** itself: its entries `(cell) f` in the
-order they will be popped (▶ marks the next one, outdated copies are crossed out, the
-entry just pushed is outlined in green; up to three lines, then "+ N more"). While
+Below the code, **Variables** shows first the **`frontier`** (so it stays in place while
+the other rows come and go): its entries `(cell) f` in the order they will be popped (▶
+marks the next one, outdated copies are crossed out, the entry just pushed is outlined in
+green; up to three lines, then "+ N more"). Then `target`, `cur`, `n` (and its direction),
+`g`, `f` and each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓
+n ∉ frontier ✓`, or `g < g[n]` for a frontier cell). While
 backtracking it shows `target`, `cell` and the result. There is no separate Frontier
 panel in this mode, so the code gets the whole width of the panel. The board follows:
 
