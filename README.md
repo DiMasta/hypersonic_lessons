@@ -14,14 +14,21 @@ The board on the right:
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
   its depth. The target cell shows the boxes in its range (as the bot counts them) as
-  small crates laid out like dice pips, under the red fill.
+  small crates laid out like dice pips, under the red fill, and thin dashed lines run
+  from it to those boxes.
+* Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
+  in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
+  the search tree and the queue name cells by their index, and every tree node is
+  labelled whatever the size of the tree.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 
-* the current **turn**, **A* search** and **iteration**;
+* the current **turn**, **A* search** and **iteration**. Every turn starts with
+  search 0: the board as the turn begins, before the first A* search (no target, no
+  iterations);
 * the **best target** found so far, on one line: cell `(row, col)`, boxes in range,
   distance;
 * the **search tree**: every cell the search has reached, under the cell it was reached
@@ -42,8 +49,8 @@ uses the whole width of the panel. The browser remembers these choices.
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
-  cell to the target is drawn as a red line. A left click hides the tooltip and the
-  line, the next click shows them again.
+  cell to the target is drawn as a red line. A left click hides the tooltip, the line
+  and the dashed lines to the boxes; the next click shows them again.
 * **Steps** window (faint slider icon in the top left corner, or `S`): a slider with
   step buttons (⏮ ⏭) for the turn, the A* search and the A* iteration, plus a
   play / pause button (▶) for each:
@@ -53,16 +60,17 @@ uses the whole width of the panel. The browser remembers these choices.
 * **☰ Menu** (faint icon in the top left corner, or `M`):
   * *Replay* – paste a CodinGame replay link or pick a replay from the list, and choose
     *My player*, the player whose bot logic is visualized;
-  * *View* – show / hide the search tree (`T`) and the queue (`Q`), tree layout
-    vertical / horizontal (`L`);
+  * *View* – show / hide the search tree (`T`), the queue (`Q`) and the cell indices
+    (`I`), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
     windows and the tooltip).
 * Keyboard: `←`/`→` previous / next A* iteration, `↑`/`↓` previous / next A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `S` Steps window, `M` menu, `Esc` closes them, `T` / `Q` show or hide the search tree /
-  the queue, `L` switches the tree layout.
-* The current step is kept in the URL hash (`#turn-search-iteration`).
+  `S` Steps window, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
+  tree / the queue / the cell indices, `L` switches the tree layout.
+* The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
+  turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
   default `938969221`), `?player=<id>` selects *My player*.
 

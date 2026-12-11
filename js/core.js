@@ -224,20 +224,25 @@
         return snapshot(true);
     }
 
-    /** Boxes a bomb placed on (r, c) would hit, counted like main() does (one per direction). */
-    function countBoxesInRange(chars, r, c, playerRange) {
-        let boxesInRange = 0;
+    /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
+    function boxesInRangeCells(chars, r, c, playerRange) {
+        const boxes = [];
         for (const [dr, dc] of DIR_CHANGE) {
             let rr = r, cc = c;
             for (let i = 0; i < playerRange - 1; ++i) {
                 rr += dr; cc += dc;
                 if (!isValid(rr, cc)) break;
                 const ch = chars[rr][cc];
-                if (isBox(ch)) { ++boxesInRange; break; }
+                if (isBox(ch)) { boxes.push({ row: rr, col: cc }); break; }
                 else if (ch === WALL) break;
             }
         }
-        return boxesInRange;
+        return boxes;
+    }
+
+    /** Boxes a bomb placed on (r, c) would hit, counted like main() does (one per direction). */
+    function countBoxesInRange(chars, r, c, playerRange) {
+        return boxesInRangeCells(chars, r, c, playerRange).length;
     }
 
     /**
@@ -282,7 +287,7 @@
 
     const api = {
         HEIGHT, WIDTH, FLAG_NONE, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH,
-        buildTurn, aStar, analyzeTurn, countBoxesInRange, PriorityQueue,
+        buildTurn, aStar, analyzeTurn, countBoxesInRange, boxesInRangeCells, PriorityQueue,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HSCore = api;

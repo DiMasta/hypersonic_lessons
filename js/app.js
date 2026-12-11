@@ -125,13 +125,16 @@
         return turnCache.get(t);
     }
 
+    // A* searches of a turn are numbered from 1; search 0 is the turn before any search
+    // (the board only, no target), so every turn starts with its plain state.
     const runCount = (t) => turnInfo(t).runs.length;
-    const lastIter = (t, r) => (runCount(t) ? turnInfo(t).runs[r].iterations : 0);
+    const runOf = (t, r) => (r > 0 ? turnInfo(t).runs[r - 1] || null : null);
+    const lastIter = (t, r) => { const run = runOf(t, r); return run ? run.iterations : 0; };
     const lastTurn = () => replay.turns.length - 1;
 
     function nextIter() {
         if (state.iter < lastIter(state.turn, state.run)) { state.iter++; return; }
-        if (state.run < runCount(state.turn) - 1) { state.run++; state.iter = 0; return; }
+        if (state.run < runCount(state.turn)) { state.run++; state.iter = 0; return; }
         if (state.turn < lastTurn()) { state.turn++; state.run = 0; state.iter = 0; }
     }
 
@@ -140,20 +143,20 @@
         if (state.run > 0) { state.run--; state.iter = lastIter(state.turn, state.run); return; }
         if (state.turn > 0) {
             state.turn--;
-            state.run = Math.max(0, runCount(state.turn) - 1);
+            state.run = runCount(state.turn);
             state.iter = lastIter(state.turn, state.run);
         }
     }
 
     function nextRun() {
-        if (state.run < runCount(state.turn) - 1) { state.run++; state.iter = 0; return; }
+        if (state.run < runCount(state.turn)) { state.run++; state.iter = 0; return; }
         if (state.turn < lastTurn()) { state.turn++; state.run = 0; state.iter = 0; }
     }
 
     function prevRun() {
         if (state.iter > 0) { state.iter = 0; return; }
         if (state.run > 0) { state.run--; state.iter = 0; return; }
-        if (state.turn > 0) { state.turn--; state.run = Math.max(0, runCount(state.turn) - 1); state.iter = 0; }
+        if (state.turn > 0) { state.turn--; state.run = runCount(state.turn); state.iter = 0; }
     }
 
     function nextTurn() {
@@ -238,6 +241,47 @@
         }
     }
 
+    // Thin dashed lines from the target cell to the boxes a bomb there would hit
+    function drawBoxLines(target, boxes) {
+        const cx = (col) => cellX(col) + CELL / 2;
+        const cy = (row) => cellY(row) + CELL / 2;
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (const [color, width] of [['rgba(0, 0, 0, 0.8)', 6], ['#ffffff', 3]]) {
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.setLineDash([12, 10]);
+            for (const b of boxes) {
+                ctx.beginPath();
+                ctx.moveTo(cx(target.col), cy(target.row));
+                ctx.lineTo(cx(b.col), cy(b.row));
+                ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            for (const b of boxes) {
+                ctx.beginPath();
+                ctx.arc(cx(b.col), cy(b.row), width + 1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+
+    // Cell index (row * 13 + col) in the top left corner of every cell
+    function drawCellIndices() {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                outlinedText(String(cellIndex(row, col)), cellX(col) + 5, cellY(row) + 4,
+                    `bold 18px ${FONT}`, '#ffffff', '#000000', 4);
+            }
+        }
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+    }
+
     function drawBoard(turn, info, snapshot, target, targetBoxes) {
         // Referee background (the board part) and the information panel on the left
         ctx.drawImage(images.background, PANEL_WIDTH, 0, 1920 - PANEL_WIDTH, 1080,
@@ -291,9 +335,11 @@
         // Target cell of the current A* search
         if (target) {
             // the crates go under the red fill, so they read as part of the target cell
-            drawTargetBoxes(target, targetBoxes);
+            drawTargetBoxes(target, targetBoxes.length);
             ctx.fillStyle = TARGET_COLOR;
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
+            // shown and hidden with the tooltip (left click)
+            if (tooltipEnabled) drawBoxLines(target, targetBoxes);
         }
 
         // Depth of every cell the search has reached (frontier, visited, path)
@@ -321,6 +367,8 @@
             outlinedText(name, cellX(x) + CELL / 2, cellY(y) + CELL - 12,
                 'bold 22px Arial, Helvetica, sans-serif', PLAYER_COLORS[owner], '#000000', 5);
         }
+
+        if (viewOptions.indices) drawCellIndices();
 
         // Bomb timers: turns left before the explosion, in a badge on the bomb's top right
         for (const [type, owner, x, y, timer] of turn.entities) {
@@ -359,11 +407,17 @@
     // Everything on the left is drawn on the canvas, so it is part of the saved PNG.
     const PANEL_LEFT = 30;
     const PANEL_RIGHT = PANEL_WIDTH - 30;
-    const TREE_BOX = { x: PANEL_LEFT, y: 236, w: 400, h: 820 };
-    const QUEUE_BOX = { x: 452, y: 236, w: PANEL_RIGHT - 452, h: 820 };
+    // Tree on the left, queue on the right. Cell indices make the queue entries short, so
+    // the queue gets narrower and the tree wider; without the queue the tree takes it all.
+    function panelBoxes() {
+        const queueX = viewOptions.indices ? 492 : 452;
+        const queue = { x: queueX, y: 236, w: PANEL_RIGHT - queueX, h: 820 };
+        const treeW = viewOptions.queue ? queueX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
+        return { tree: { x: PANEL_LEFT, y: 236, w: treeW, h: 820 }, queue };
+    }
 
     // View options (menu → View), remembered by the browser
-    const viewOptions = { tree: true, queue: true, treeLayout: 'vertical' };
+    const viewOptions = { tree: true, queue: true, treeLayout: 'vertical', indices: false };
     try {
         Object.assign(viewOptions, JSON.parse(localStorage.getItem('hs-view') || '{}'));
     } catch (err) {
@@ -386,12 +440,16 @@
         $('show-tree').checked = viewOptions.tree;
         $('show-queue').checked = viewOptions.queue;
         $('tree-layout').value = viewOptions.treeLayout;
+        $('show-indices').checked = viewOptions.indices;
     }
 
     // Areas of the panel that stand for a board cell (queue entries, tree nodes), for hovering
     let hitboxes = [];
 
+    const cellIndex = (row, col) => row * WIDTH + col;
     const cellLabel = (row, col) => `(${row}, ${col})`;
+    // queue and tree name a cell by its index when the indices are visible
+    const nodeLabel = (row, col) => (viewOptions.indices ? String(cellIndex(row, col)) : cellLabel(row, col));
     const isHovered = (row, col) => !!hover && hover.row === row && hover.col === col;
 
     function panelText(text, x, y, size, color, weight = '', align = 'left') {
@@ -408,8 +466,8 @@
         const runs = runCount(state.turn);
         const items = [
             ['TURN', `${state.turn + 1} / ${replay.turns.length}`],
-            ['A* SEARCH', runs ? `${state.run + 1} / ${runs}` : '–'],
-            ['ITERATION', runs ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
+            ['A* SEARCH', `${state.run} / ${runs}`],
+            ['ITERATION', state.run > 0 ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
         const colW = (PANEL_RIGHT - PANEL_LEFT) / items.length;
         items.forEach(([label, value], k) => {
@@ -441,10 +499,10 @@
 
     // The frontier priority queue, in the order the entries will be popped (next one on top)
     function drawQueue(snapshot) {
-        const box = QUEUE_BOX;
+        const box = panelBoxes().queue;
         sectionTitle('Queue', box);
         panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
-        panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)', '', 'right');
+        panelText(viewOptions.indices ? 'f' : 'f = g + h', box.x + box.w - 4, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)', '', 'right');
         const entries = snapshot ? snapshot.queue : [];
         const top = box.y + 64;
         const avail = box.y + box.h - top;
@@ -469,7 +527,7 @@
             }
             const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             const cy = y + h / 2 + 1;
-            const w = panelText(cellLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
+            const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold');
             panelText(String(e.f), box.x + box.w - 8, cy, size, color, 'bold', 'right');
             if (e.outdated) {   // skipped when popped: crossed out
                 ctx.fillStyle = color;
@@ -493,8 +551,7 @@
 
     // The search tree: every cell the search reached, under the cell it was reached from (parent)
     function drawTree(snapshot, target) {
-        // without the queue the tree takes the whole width of the panel
-        const box = viewOptions.queue ? TREE_BOX : { ...TREE_BOX, w: PANEL_RIGHT - PANEL_LEFT };
+        const box = panelBoxes().tree;
         sectionTitle('Search tree', box);
         if (!snapshot) return;
         const area = { x: box.x, y: box.y + 34, w: box.w, h: box.h - 34 };
@@ -508,43 +565,92 @@
         }
         for (const list of children.values()) list.sort((a, b) => snapshot.linked[a] - snapshot.linked[b]);
 
-        // tidy layout: leaves side by side, every parent centred over its children
+        // Compact tidy layout: subtrees side by side, each pushed only as far as its own
+        // levels need (so leaves at different depths can share a column), every parent
+        // centred over its first and last child. Positions are in node slots.
         const root = snapshot.source.row * WIDTH + snapshot.source.col;
-        const pos = new Map();
-        let leaves = 0;
-        let levels = 0;
-        const place = (i, level) => {
-            levels = Math.max(levels, level + 1);
+        const pack = (i) => {
             const kids = children.get(i) || [];
-            if (!kids.length) {
-                pos.set(i, { across: leaves++, level });
-                return;
+            if (!kids.length) return { pos: new Map([[i, 0]]), contour: [[0, 0]] };
+            const pos = new Map();
+            const contour = [];   // [min, max] slot per level below i
+            const placed = [];
+            for (const k of kids) {
+                const sub = pack(k);
+                let shift = 0;
+                for (let l = 0; l < Math.min(contour.length, sub.contour.length); ++l) {
+                    shift = Math.max(shift, contour[l][1] + 1 - sub.contour[l][0]);
+                }
+                for (const [n, a] of sub.pos) pos.set(n, a + shift);
+                sub.contour.forEach(([lo, hi], l) => {
+                    contour[l] = contour[l]
+                        ? [Math.min(contour[l][0], lo + shift), Math.max(contour[l][1], hi + shift)]
+                        : [lo + shift, hi + shift];
+                });
+                placed.push(pos.get(k));
             }
-            for (const k of kids) place(k, level + 1);
-            const first = pos.get(kids[0]).across, last = pos.get(kids[kids.length - 1]).across;
-            pos.set(i, { across: (first + last) / 2, level });
+            const at = (placed[0] + placed[placed.length - 1]) / 2;
+            pos.set(i, at);
+            return { pos, contour: [[at, at], ...contour] };
         };
-        place(root, 0);
+        const packed = pack(root);
+        const levels = packed.contour.length;
+        const minSlot = Math.min(...packed.contour.map(([lo]) => lo));
+        const slots = Math.max(...packed.contour.map(([, hi]) => hi)) - minSlot + 1;
+        const level = new Map([[root, 0]]);
+        const setLevels = (i) => { for (const k of children.get(i) || []) { level.set(k, level.get(i) + 1); setLevels(k); } };
+        setLevels(root);
 
         // depth downwards (vertical) or to the right (horizontal)
         const vertical = viewOptions.treeLayout !== 'horizontal';
         const acrossLen = vertical ? area.w : area.h;
         const levelLen = vertical ? area.h : area.w;
-        const acrossStep = Math.min(acrossLen / leaves, 96);
+        const acrossStep = Math.min(acrossLen / slots, 110);
         const levelStep = Math.min(levelLen / levels, 96);
-        const radius = Math.max(3, Math.min(26, Math.min(acrossStep, levelStep) * 0.42));
-        const acrossStart = (acrossLen - acrossStep * leaves) / 2;
+        const acrossStart = (acrossLen - acrossStep * slots) / 2;
         const xy = (i) => {
-            const { across, level } = pos.get(i);
-            const a = acrossStart + (across + 0.5) * acrossStep;
-            const l = (level + 0.5) * levelStep;
+            const a = acrossStart + (packed.pos.get(i) - minSlot + 0.5) * acrossStep;
+            const l = (level.get(i) + 0.5) * levelStep;
             return vertical ? [area.x + a, area.y + l] : [area.x + l, area.y + a];
+        };
+
+        // Node size. With cell indices every node is a label sized to fit its slot (never
+        // hidden); otherwise a circle, labelled row,col when there is room.
+        const labelled = viewOptions.indices;
+        let radius = Math.max(3, Math.min(26, Math.min(acrossStep, levelStep) * 0.42));
+        let font = 0, labelH = 0;
+        if (labelled) {
+            ctx.font = `bold 100px ${FONT}`;
+            const widthPerPx = ctx.measureText('888').width / 100;   // widest index has 3 digits
+            const wide = vertical ? acrossStep : levelStep;           // room for the label's width
+            const tall = vertical ? levelStep : acrossStep;           // room for its height
+            font = Math.floor(Math.min(24, (wide - 4) / widthPerPx, tall * 0.62));
+            font = Math.max(9, font);
+            labelH = font + 6;
+            radius = labelH / 2;
+        }
+        const nodeBox = (i, x, y) => {
+            if (!labelled) return { x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 };
+            ctx.font = `bold ${font}px ${FONT}`;
+            const w = Math.max(labelH, ctx.measureText(String(i)).width + 4);
+            return { x: x - w / 2, y: y - labelH / 2, w, h: labelH };
+        };
+        const nodePath = (b, grow = 0) => {
+            const r = Math.min(b.h, b.w) / 2 + grow;
+            const x = b.x - grow, y = b.y - grow, w = b.w + grow * 2, h = b.h + grow * 2;
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
         };
 
         // edges
         ctx.lineCap = 'round';
         for (const [p, kids] of children) {
-            if (!pos.has(p)) continue;
+            if (!packed.pos.has(p)) continue;
             const [px, py] = xy(p);
             for (const k of kids) {
                 const [kx, ky] = xy(k);
@@ -560,27 +666,29 @@
 
         // nodes
         const size = Math.round(radius * 0.66);
-        for (const i of pos.keys()) {
+        for (const i of packed.pos.keys()) {
             const row = Math.floor(i / WIDTH), col = i % WIDTH;
             const [x, y] = xy(i);
+            const b = nodeBox(i, x, y);
             const flag = snapshot.flags[i];
-            ctx.beginPath();
-            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            nodePath(b);
             ctx.fillStyle = NODE_COLORS[flag] || '#888888';
             ctx.fill();
             const isTarget = target && target.row === row && target.col === col;
             if (isTarget || isHovered(row, col)) {
                 ctx.lineWidth = Math.max(3, radius * 0.22);
                 ctx.strokeStyle = isHovered(row, col) ? '#ffffff' : TARGET_RING;
-                ctx.beginPath();
-                ctx.arc(x, y, radius + ctx.lineWidth / 2, 0, Math.PI * 2);
+                nodePath(b, ctx.lineWidth / 2);
                 ctx.stroke();
             }
-            if (size >= 12) {   // smaller nodes: the cell shows on hover
-                panelText(`${row},${col}`, x, y + 1, size, flag === FLAG_VISITED ? '#ffffff' : '#1b1f27', 'bold', 'center');
+            const ink = flag === FLAG_VISITED ? '#ffffff' : '#1b1f27';
+            if (labelled) {
+                panelText(String(i), x, y + 1, font, ink, 'bold', 'center');
+            } else if (size >= 12) {   // smaller nodes: the cell shows on hover
+                panelText(`${row},${col}`, x, y + 1, size, ink, 'bold', 'center');
             }
-            const hit = Math.max(radius, 8);
-            hitboxes.push({ x: x - hit, y: y - hit, w: hit * 2, h: hit * 2, row, col });
+            const hit = { x: Math.min(b.x, x - 8), y: Math.min(b.y, y - 8), w: Math.max(b.w, 16), h: Math.max(b.h, 16) };
+            hitboxes.push({ ...hit, row, col });
         }
     }
 
@@ -623,7 +731,7 @@
     function render() {
         const turn = replay.turns[state.turn];
         const info = turnInfo(state.turn);
-        const run = info.runs[state.run];
+        const run = runOf(state.turn, state.run);
 
         let snapshot = null;
         let best = null;
@@ -632,13 +740,14 @@
             // Best target known at this step: after the previous searches, plus the
             // current one once it has finished.
             if (state.iter === run.iterations) best = run.best;
-            else if (state.run > 0) best = info.runs[state.run - 1].best;
+            else if (state.run > 1) best = info.runs[state.run - 2].best;
         }
 
         view.snapshot = snapshot;
         view.target = run ? run.target : null;
 
-        drawBoard(turn, info, snapshot, view.target, run ? run.boxesInRange : 0);
+        const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange) : [];
+        drawBoard(turn, info, snapshot, view.target, targetBoxes);
         hitboxes = [];
         drawStepIndicator();
         drawBestTarget(best);
@@ -675,19 +784,19 @@
         const runs = runCount(state.turn);
         const iters = lastIter(state.turn, state.run);
         $('turn-value').textContent = `${state.turn + 1} / ${replay.turns.length}`;
-        $('run-value').textContent = runs ? `${state.run + 1} / ${runs}` : '–';
-        $('iter-value').textContent = runs ? `${state.iter} / ${iters}` : '–';
+        $('run-value').textContent = `${state.run} / ${runs}`;
+        $('iter-value').textContent = state.run > 0 ? `${state.iter} / ${iters}` : '–';
 
         setSlider($('turn-slider'), 1, replay.turns.length, state.turn + 1);
-        setSlider($('run-slider'), 1, Math.max(1, runs), state.run + 1);
+        setSlider($('run-slider'), 0, runs, state.run);
         setSlider($('iter-slider'), 0, iters, state.iter);
 
         const atStart = state.turn === 0 && state.run === 0 && state.iter === 0;
-        const atEnd = state.turn === lastTurn() && state.run >= runs - 1 && state.iter >= iters;
+        const atEnd = state.turn === lastTurn() && state.run >= runs && state.iter >= iters;
         document.querySelector('[data-action="prev-turn"]').disabled = state.turn === 0;
         document.querySelector('[data-action="next-turn"]').disabled = state.turn === lastTurn();
         document.querySelector('[data-action="prev-run"]').disabled = atStart;
-        document.querySelector('[data-action="next-run"]').disabled = state.turn === lastTurn() && state.run >= runs - 1;
+        document.querySelector('[data-action="next-run"]').disabled = state.turn === lastTurn() && state.run >= runs;
         document.querySelector('[data-action="prev-iter"]').disabled = atStart;
         document.querySelector('[data-action="next-iter"]').disabled = atEnd;
 
@@ -704,7 +813,7 @@
         canvas.toBlob((blob) => {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = `hypersonic_${replay.gameId}_turn${state.turn + 1}_search${state.run + 1}_iter${state.iter}.png`;
+            a.download = `hypersonic_${replay.gameId}_turn${state.turn + 1}_search${state.run}_iter${state.iter}.png`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         }, 'image/png');
@@ -818,7 +927,7 @@
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
-        // left click hides the tooltip and the Manhattan line, the next one shows them again
+        // left click hides the tooltip, the Manhattan line and the lines to the boxes; the next one shows them
         canvas.addEventListener('click', (e) => {
             if (e.button !== 0) return;
             tooltipEnabled = !tooltipEnabled;
@@ -834,7 +943,7 @@
         });
         $('run-slider').addEventListener('input', (e) => {
             stop();
-            state.run = Number(e.target.value) - 1;
+            state.run = Number(e.target.value);
             state.iter = 0;
             render();
         });
@@ -855,6 +964,7 @@
             if (e.key === 's' || e.key === 'S') { toggleSteps(); return; }
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
             if (e.key === 'q' || e.key === 'Q') { setViewOption('queue', !viewOptions.queue); return; }
+            if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
             if (e.key === 'l' || e.key === 'L') {
                 setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
                 return;
@@ -875,12 +985,12 @@
         });
     }
 
-    // The current step is kept in the URL hash (#turn-search-iteration, 1-based turn and search).
+    // The current step is kept in the URL hash (#turn-search-iteration; turns from 1, search 0 = before the first search).
     function readHash() {
         const m = /^#(\d+)-(\d+)-(\d+)$/.exec(location.hash);
         if (!m) return;
         state.turn = Math.min(Math.max(0, Number(m[1]) - 1), lastTurn());
-        state.run = Math.min(Math.max(0, Number(m[2]) - 1), Math.max(0, runCount(state.turn) - 1));
+        state.run = Math.min(Math.max(0, Number(m[2])), runCount(state.turn));
         state.iter = Math.min(Number(m[3]), lastIter(state.turn, state.run));
     }
 
@@ -895,7 +1005,7 @@
             if (replayId) params.set('replay', replayId); else params.delete('replay');
             if (myId) params.set('player', String(myId)); else params.delete('player');
             const search = params.toString();
-            history.replaceState(null, '', `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run + 1}-${state.iter}`);
+            history.replaceState(null, '', `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run}-${state.iter}`);
         }, 300);
     }
 
@@ -930,6 +1040,7 @@
         const rows = [
             ['Row Index', row],
             ['Column Index', col],
+            ...(viewOptions.indices ? [['Cell Index', cellIndex(row, col)]] : []),
             ['Depth', depth >= 0 ? depth : '–'],
             ['Heuristic', target ? Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
             ['Priority', target && depth >= 0 ? depth + Math.abs(row - target.row) + Math.abs(col - target.col) : '–'],
@@ -1051,7 +1162,7 @@
         $('save-png').addEventListener('click', savePng);
         $('steps-button').addEventListener('click', () => toggleSteps());
         syncViewInputs();
-        for (const [id, key] of [['show-tree', 'tree'], ['show-queue', 'queue']]) {
+        for (const [id, key] of [['show-tree', 'tree'], ['show-queue', 'queue'], ['show-indices', 'indices']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
