@@ -549,11 +549,13 @@
     // Tree on the left, queue on the right; without the queue the tree takes it all.
     // Heights in the panel's header follow the text size.
     function panelRows() {
-        const label = 72 + ts(10);          // TURN / A* SEARCH / ITERATION
-        const value = label + ts(38);
-        const best = value + ts(62);        // Best target line
-        const line = best + ts(28);         // separator
-        return { label, value, best, line, top: line + 26 };
+        const k = viewOptions.textScale * headerLayout().fit;   // the header's text size
+        const label = 66 + 10 * k;          // TURN / A* SEARCH / ITERATION
+        const value = label + 36 * k;
+        const bestLabel = value + 50 * k;   // BEST TARGET / BOXES / DISTANCE
+        const bestValue = bestLabel + 36 * k;
+        const line = bestValue + 30 * k;    // separator
+        return { label, value, bestLabel, bestValue, line, top: line + 24 };
     }
 
     // The queue widens with the text size (its text grows in any case).
@@ -645,51 +647,60 @@
         return ctx.measureText(text).width;
     }
 
-    // Turn, A* search and iteration of the step on screen
-    function drawStepIndicator() {
+    // Columns of the header, sized for the widest values it can show (so they stay put
+    // from step to step): a third (a quarter) of the panel apart, or further when the text
+    // needs it; fit < 1 makes all of it smaller when it still does not fit.
+    const HEADER_LABEL = 19, HEADER_VALUE = 36;
+    function headerLayout() {
+        const turns = replay ? replay.turns.length : 200;
+        const columns = [
+            [['TURN', `${turns} / ${turns}`], ['BEST TARGET', '(88, 88)']],
+            [['A* SEARCH', '88 / 88'], ['BOXES', '-8']],
+            [['ITERATION', '888 / 888'], ['DISTANCE', '-88']],
+        ];
+        if (codeMode()) columns.push([['LINE', '8888 / 8888']]);
+        const panelW = PANEL_RIGHT - PANEL_LEFT;
+        const colW = panelW / columns.length;
+        const widths = columns.map((cells) => Math.max(...cells.map(([label, value]) => Math.max(
+            textWidth(label, ts(HEADER_LABEL), 'bold'), textWidth(value, ts(HEADER_VALUE), 'bold')))));
+        const steps = widths.slice(0, -1).map((w) => Math.max(colW, w + ts(28)));
+        const fit = Math.min(1, panelW / (steps.reduce((a, b) => a + b, 0) + widths[widths.length - 1]));
+        const x = [PANEL_LEFT];
+        steps.forEach((step, k) => x.push(x[k] + step * fit));
+        return { x, fit };
+    }
+
+    // Header: two rows of the same grid – the step on screen (turn, A* search, iteration,
+    // in pseudo-code mode the line) and the best target known at this step.
+    function drawHeader(best) {
         const runs = runCount(state.turn);
-        const items = [
+        const stepRow = [
             ['TURN', `${state.turn + 1} / ${replay.turns.length}`],
             ['A* SEARCH', `${state.run} / ${runs}`],
             ['ITERATION', state.run > 0 ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
-        if (codeMode()) items.push(['LINE', state.run > 0 ? `${state.step} / ${lastStep(state.turn, state.run)}` : '–']);
-        const panelW = PANEL_RIGHT - PANEL_LEFT;
-        const colW = panelW / items.length;
-        const rows = panelRows();
-        // columns a third of the panel apart, or further when the text is larger;
-        // all of it smaller when it still does not fit
-        const widths = items.map(([label, value]) => Math.max(
-            textWidth(label, ts(19), 'bold'), textWidth(value, ts(36), 'bold')));
-        const gap = ts(28);
-        const steps = widths.slice(0, -1).map((w) => Math.max(colW, w + gap));
-        const fit = Math.min(1, panelW / (steps.reduce((a, b) => a + b, 0) + widths[widths.length - 1]));
-        let x = PANEL_LEFT;
-        items.forEach(([label, value], k) => {
-            panelText(label, x, rows.label, ts(19) * fit, 'rgba(255, 255, 255, 0.6)', 'bold');
-            panelText(value, x, rows.value, ts(36) * fit, '#ffffff', 'bold');
-            x += (steps[k] || 0) * fit;
-        });
-    }
-
-    // Best target known at this step, on one line
-    function drawBestTarget(best) {
-        const rows = panelRows();
-        const y = rows.best;
-        const title = 'Best target';
+        if (codeMode()) stepRow.push(['LINE', state.run > 0 ? `${state.step} / ${lastStep(state.turn, state.run)}` : '–']);
         // until a target is found: the initial values, invalid (-1) like the bot's
-        const found = best && best.target;
+        const found = !!(best && best.target);
         const target = found ? best.target : { row: -1, col: -1 };
-        const boxes = found ? best.boxes : -1;
-        const distance = found ? best.distance : -1;
-        const details = `${cellLabel(target.row, target.col)}   ${boxes} ${boxes === 1 ? 'box' : 'boxes'}   distance ${distance}`;
-        // one line: title and details smaller together when they do not fit
-        const width = textWidth(title, ts(25), 'bold') + ts(16) + textWidth(details, ts(25));
-        const size = ts(25) * Math.min(1, (PANEL_RIGHT - PANEL_LEFT) / width);
-        const x = PANEL_LEFT + panelText(title, PANEL_LEFT, y, size, '#ffffff', 'bold') + size * 16 / 25;
-        panelText(details, x, y, size, found ? '#ffffff' : 'rgba(255, 255, 255, 0.6)');
+        const bestRow = [
+            ['BEST TARGET', cellLabel(target.row, target.col)],
+            ['BOXES', String(found ? best.boxes : -1)],
+            ['DISTANCE', String(found ? best.distance : -1)],
+        ];
+        const { x, fit } = headerLayout();
+        const rows = panelRows();
+        const panelW = PANEL_RIGHT - PANEL_LEFT;
+        const drawRow = (row, labelY, valueY, valueColor) => {
+            row.forEach(([label, value], k) => {
+                panelText(label, x[k], labelY, ts(HEADER_LABEL) * fit, 'rgba(255, 255, 255, 0.6)', 'bold');
+                panelText(value, x[k], valueY, ts(HEADER_VALUE) * fit, valueColor, 'bold');
+            });
+        };
+        drawRow(stepRow, rows.label, rows.value, '#ffffff');
+        drawRow(bestRow, rows.bestLabel, rows.bestValue, found ? '#ffffff' : 'rgba(255, 255, 255, 0.45)');
         ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-        ctx.fillRect(PANEL_LEFT, rows.line, PANEL_RIGHT - PANEL_LEFT, 2);
+        ctx.fillRect(PANEL_LEFT, rows.line, panelW, 2);
     }
 
     // Draws a panel section at the text size: laid out in a box 1 / textScale as large,
@@ -1321,8 +1332,7 @@
         const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange) : [];
         drawBoard(turn, info, snapshot, view.target, targetBoxes);
         hitboxes = [];
-        drawStepIndicator();
-        drawBestTarget(best);
+        drawHeader(best);
         if (viewOptions.tree) {
             if (codeMode()) drawCode(snapshot, view.target);
             else drawTree(snapshot, view.target);
@@ -1545,11 +1555,27 @@
 
         bindMenu();
 
+        // Ctrl + mouse wheel (or a pinch on a touchpad): text size instead of the browser's zoom
+        let wheelSum = 0;
+        window.addEventListener('wheel', (e) => {
+            if (!e.ctrlKey) return;
+            e.preventDefault();
+            wheelSum += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+            if (Math.abs(wheelSum) < 50) return;
+            changeTextScale(wheelSum < 0 ? 0.1 : -0.1);
+            wheelSum = 0;
+        }, { passive: false });
+
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); return; }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
                 e.preventDefault();   // instead of the browser's "Save page"
                 saveState();
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'd' || e.key === 'D')) {
+                e.preventDefault();   // instead of the browser's "Bookmark page"
+                setPanel(codeMode() ? 'tree' : 'code');
                 return;
             }
             // leave typing / choosing in the menu's fields alone
@@ -1568,7 +1594,6 @@
                 setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
                 return;
             }
-            if (e.key === 'c' || e.key === 'C') { setPanel(codeMode() ? 'tree' : 'code'); return; }
             if (e.key === 'x' || e.key === 'X') { setViewOption('coords', viewOptions.coords === 'rc' ? 'xy' : 'rc'); return; }
             let action = null;
             const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;   // W A S D = the arrows

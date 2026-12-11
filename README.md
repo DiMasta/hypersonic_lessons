@@ -26,12 +26,13 @@ The board on the right:
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 
-* the current **turn**, **A* search** and **iteration**. Every turn starts with
+* a header of two aligned rows: the current **turn**, **A* search** and **iteration**
+  (and the line in pseudo-code mode), then the **best target** found so far, its
+  **boxes** in range and **distance**. Every turn starts with
   search 0: the board as the turn begins, before the first A* search (no target, no
   iterations);
-* the **best target** found so far, on one line: cell, boxes in range, distance. Until a
-  target is found it shows the bot's invalid start values, `(-1, -1)   -1 boxes   distance -1`.
-  Cells are written `(column, row)` – x, y – by default; *View → Coordinates* (or `X`)
+* until a target is found the best target shows the bot's invalid start values
+  (`(-1, -1)`, `-1`, `-1`), dimmed. Cells are written `(column, row)` – x, y – by default; *View → Coordinates* (or `X`)
   switches to `(row, column)`;
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
@@ -43,7 +44,7 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 
 ### Pseudo-code mode (debugger)
 
-*View → Left panel → Pseudo code* (or `C`) puts the A* of the lesson bot, as pseudo code,
+*View → Left panel → Pseudo code* (or `Ctrl+D`, which switches back too) puts the A* of the lesson bot, as pseudo code,
 in place of the search tree, and steps through it **line by line** like a debugger:
 
 * **Stage 1 – search**: pop the cell with the smallest `f`, skip outdated copies, mark it
@@ -101,9 +102,9 @@ uses the whole width of the panel. The browser remembers these choices.
     back its replay, player, turn, A* search, iteration and view (View options, tooltip
     and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
     so each device has its own list;
-  * *View* – left panel: search tree or pseudo code (`C`), show / hide the tree / code
+  * *View* – left panel: search tree or pseudo code (`Ctrl+D`), show / hide the tree / code
     (`T`), the queue (`Q`) and the cell indices (`I`), coordinates `(column, row)` or
-    `(row, column)` (`X`), text size − / + (50–200 %, the middle button goes back to
+    `(row, column)` (`X`), text size − / + (also `Ctrl` + mouse wheel; 50–200 %, the middle button goes back to
     100 %; the queue, the tree and the pseudo code grow with it as far as their room
     allows), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
@@ -114,7 +115,8 @@ uses the whole width of the panel. The browser remembers these choices.
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
   `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `Q` / `I` show or hide the search
   tree / the queue / the cell indices, `L` switches the tree layout, `+` / `-` larger /
-  smaller text (`0` back to 100 %), `C` search tree / pseudo code, `X` coordinates
+  smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
+  pseudo code, `X` coordinates
   order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
