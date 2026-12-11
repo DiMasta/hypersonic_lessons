@@ -14,12 +14,12 @@ The board on the right:
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
   its depth. The target cell shows the boxes in its range (as the bot counts them) as
-  small crates laid out like dice pips, under the red fill, and thin orange dashed lines
-  run from it to those boxes.
+  small crates laid out like dice pips, under the red fill, and thin brown dashed lines
+  run from a dot in its centre to those boxes.
 * Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
   in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
-  the search tree and the queue name cells by their index, and every tree node is
-  labelled whatever the size of the tree.
+  the search tree and the queue name cells by their index (the queue adds `(row, col)`
+  as a small subscript), and every tree node is labelled whatever the size of the tree.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
   semi-transparent explosion. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
@@ -36,7 +36,7 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
   downwards (vertical layout, default) or to the right (horizontal layout);
 * the **queue**: the frontier priority queue in the order the entries will be popped
-  (▶ = next), with each entry's priority `f = g + h` (depth + Manhattan distance).
+  (▶ = next), with each entry's priority `f = g + h` (depth + Manhattan distance, in purple).
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
 
