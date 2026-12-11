@@ -26,8 +26,8 @@ The board on the right:
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
 
-* a two-line header, each value after its label, in shared columns: the current **turn**, **A* search** and **iteration**
-  (and the line in pseudo-code mode), then the **best target** found so far, its
+* a two-line header, each value after its label, in shared columns: the current **turn**, **A* search** and **iteration**,
+  then the **best target** found so far, its
   **boxes** in range and **distance**. Every turn starts with
   search 0: the board as the turn begins, before the first A* search (no target, no
   iterations);
@@ -68,8 +68,8 @@ each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓ n ∉ fron
 
 Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
 `while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
-*Pseudo-code line*, with its own slider and ▶ (line by line). The header shows the line
-step next to the iteration, and the URL hash gets the line step too
+*Pseudo-code line*, with its own slider and ▶ (line by line). The header stays the same as in
+tree mode; the URL hash gets the line step
 (`#turn-search-iteration-line`). Switching between the two modes keeps the point of the
 search (the iteration).
 

@@ -654,7 +654,7 @@
     }
 
     // Header: two lines in shared columns, each value after its label – the step on screen
-    // (turn, A* search, iteration; in pseudo-code mode the line) and the best target.
+    // (turn, A* search, iteration) and the best target; the same in both modes.
     // Columns are sized for the widest values they can show, so they stay put from step to
     // step, and spread over the panel; fit < 1 makes it all smaller when it does not fit.
     const HEADER_LABEL = 17, HEADER_VALUE = 30, HEADER_GAP = 8;
@@ -666,7 +666,6 @@
             [['A* SEARCH', most(runCount(state.turn))], ['BOXES', '-8']],
             [['ITERATION', most(lastIter(state.turn, state.run))], ['DISTANCE', '-88']],
         ];
-        if (codeMode()) columns.push([['LINE', most(lastStep(state.turn, state.run))]]);
         const panelW = PANEL_RIGHT - PANEL_LEFT;
         const widths = columns.map((cells) => Math.max(...cells.map(([label, value]) =>
             textWidth(label, ts(HEADER_LABEL), 'bold') + ts(HEADER_GAP) + textWidth(value, ts(HEADER_VALUE), 'bold'))));
@@ -687,7 +686,6 @@
             ['A* SEARCH', `${state.run} / ${runs}`],
             ['ITERATION', state.run > 0 ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
-        if (codeMode()) stepRow.push(['LINE', state.run > 0 ? `${state.step} / ${lastStep(state.turn, state.run)}` : '–']);
         // until a target is found: the initial values, invalid (-1) like the bot's
         const found = !!(best && best.target);
         const target = found ? best.target : { row: -1, col: -1 };
