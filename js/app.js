@@ -422,7 +422,8 @@
         ctx.fillStyle = PANEL_COLOR;
         ctx.fillRect(0, 0, PANEL_WIDTH, 1080);
 
-        // Walls, boxes (with the power-up they hold), items on the floor, bombs
+        // Walls, boxes (with the power-up they hold), items on the floor, bombs; the
+        // power-ups (rewards) can be hidden (View → Rewards, O)
         for (let row = 0; row < HEIGHT; ++row) {
             for (let col = 0; col < WIDTH; ++col) {
                 const ch = turn.grid[row][col];
@@ -430,12 +431,12 @@
                     ctx.drawImage(images.Wall, cellX(col), cellY(row));
                 } else if (ch === '0' || ch === '1' || ch === '2') {
                     ctx.drawImage(images.Box, cellX(col), cellY(row));
-                    if (ch !== '0') drawPowerUp(Number(ch), col, row);
+                    if (ch !== '0' && viewOptions.rewards) drawPowerUp(Number(ch), col, row);
                 }
             }
         }
         for (const [type, owner, x, y, param1] of turn.entities) {
-            if (type === 2) drawPowerUp(param1, x, y);
+            if (type === 2 && viewOptions.rewards) drawPowerUp(param1, x, y);
         }
         for (const [type, owner, x, y] of turn.entities) {
             if (type === 1) ctx.drawImage(images[`Bomb${owner + 1}`], cellX(x) + 10, cellY(y) + 5);
@@ -569,7 +570,7 @@
 
     // View options (menu → View), remembered by the browser
     const viewOptions = {
-        tree: true, frontier: true, treeLayout: 'vertical', indices: false, textScale: 1,
+        tree: true, frontier: true, treeLayout: 'vertical', indices: false, rewards: true, textScale: 1,
         panel: 'tree',   // left panel: 'tree' (search tree) or 'code' (pseudo code with the debugger)
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
     };
@@ -620,6 +621,7 @@
         $('panel-mode').value = viewOptions.panel;
         $('coords').value = viewOptions.coords;
         $('show-indices').checked = viewOptions.indices;
+        $('show-rewards').checked = viewOptions.rewards;
         $('text-size').textContent = `${Math.round(viewOptions.textScale * 100)}%`;
         $('text-smaller').disabled = viewOptions.textScale <= TEXT_SCALE_MIN;
         $('text-larger').disabled = viewOptions.textScale >= TEXT_SCALE_MAX;
@@ -1669,6 +1671,7 @@
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
             if ('fFqQ'.includes(e.key)) { setViewOption('frontier', !viewOptions.frontier); return; }
             if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
+            if (e.key === 'o' || e.key === 'O') { setViewOption('rewards', !viewOptions.rewards); return; }
             if (e.key === 'l' || e.key === 'L') {
                 setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
                 return;
@@ -1888,7 +1891,7 @@
         $('state-load').addEventListener('click', () => loadState(Number($('state-select').value)));
         $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
-        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices']]) {
+        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices'], ['show-rewards', 'rewards']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box

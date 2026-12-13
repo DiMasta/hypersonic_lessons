@@ -108,7 +108,8 @@ uses the whole width of the panel. The browser remembers these choices.
     and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
     so each device has its own list;
   * *View* – left panel: search tree or pseudo code (`Ctrl+D`), show / hide the tree / code
-    (`T`), the frontier (`F`) and the cell indices (`I`), coordinates `(column, row)` or
+    (`T`), the frontier (`F`), the cell indices (`I`) and the rewards – the power-ups on
+    the floor and in the boxes (`O`), coordinates `(column, row)` or
     `(row, column)` (`X`), text size − / + (also `Ctrl` + mouse wheel; 50–200 %, the middle button goes back to
     100 %; the frontier, the tree and the pseudo code grow with it as far as their room
     allows), tree layout vertical / horizontal (`L`);
@@ -118,8 +119,8 @@ uses the whole width of the panel. The browser remembers these choices.
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `F` / `I` show or hide the search
-  tree / the frontier / the cell indices, `L` switches the tree layout, `+` / `-` larger /
+  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
+  tree / the frontier / the cell indices / the rewards (power-ups), `L` switches the tree layout, `+` / `-` larger /
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
   pseudo code, `X` coordinates
   order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
