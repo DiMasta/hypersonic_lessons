@@ -1661,11 +1661,13 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+            // Ctrl+Z undoes a drawing, Ctrl+Y (or Ctrl+Shift+Z) redoes it
+            const lower = e.key.toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (lower === 'z' || lower === 'y')) {
                 const t = e.target;
                 if (t.tagName === 'INPUT' && t.type === 'text') return;   // undo in the link field
                 e.preventDefault();
-                undoInk();
+                if (lower === 'y' || e.shiftKey) redoInk(); else undoInk();
                 return;
             }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
@@ -1685,7 +1687,7 @@
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
             if (e.key === 'h' || e.key === 'H' || e.key === '?') { toggleHelp(); return; }
             if (e.key === 'p' || e.key === 'P') { setLaser(!viewOptions.laser); return; }
-            if (e.key === 'c' || e.key === 'C') { clearInk(); return; }
+            if (e.key === 'c' || e.key === 'C' || e.key === 'Delete') { clearInk(); return; }
             if (e.key === '+' || e.key === '=') { changeTextScale(0.1); return; }
             if (e.key === '-' || e.key === '_') { changeTextScale(-0.1); return; }
             if (e.key === '0') { changeTextScale(0); return; }
@@ -1835,14 +1837,17 @@
     // Over the view the cursor is a laser pointer with a fading tail (P turns it off);
     // dragging with the left button draws with a pen, with Shift held in straight lines
     // (horizontal, vertical or diagonal, after the mouse's movement). The drawings stay
-    // until C clears them (Ctrl+Z takes back the last one) and are part of the saved PNG.
+    // until C or Delete clears them (Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, a
+    // clear included) and are part of the saved PNG.
     const ink = document.getElementById('ink');
     const inkCtx = ink.getContext('2d');
     const LASER_COLOR = '#ff2a2a';
     const LASER_TAIL_MS = 350;       // how long the tail takes to fade
     const PEN_COLOR = '#ff3df5';
     const PEN_WIDTH = 7;
-    const strokes = [];              // [{points: [{x, y}], anchor}] in stage pixels
+    let strokes = [];                // [{points: [{x, y}], anchor}] in stage pixels
+    const undoStack = [];            // the earlier stroke lists, for Ctrl+Z
+    const redoStack = [];            // the lists undone, for Ctrl+Y
     let pen = null;                  // the stroke being drawn
     let laser = null;                // {x, y} while over the view, else null
     let tail = [];                   // laser positions with their time: {x, y, t}
@@ -1958,7 +1963,7 @@
             if (pen) {
                 if (!penMoved && Math.hypot(p.x - pen.start.x, p.y - pen.start.y) > 4) {
                     penMoved = true;
-                    strokes.push(pen);
+                    changeStrokes([...strokes, pen]);
                     if (hover) { hover = null; render(); }   // no tooltip while drawing
                 }
                 if (penMoved) penTo(p, e.shiftKey);
@@ -1987,13 +1992,29 @@
 
     const drawing = () => !!pen && penMoved;
 
-    function clearInk() {
-        strokes.length = 0;
+    // every change (a stroke, a clear) can be undone and redone
+    function changeStrokes(list) {
+        undoStack.push(strokes);
+        redoStack.length = 0;
+        strokes = list;
         requestInk();
     }
 
+    function clearInk() {
+        if (strokes.length) changeStrokes([]);
+    }
+
     function undoInk() {
-        strokes.pop();
+        if (!undoStack.length || drawing()) return;
+        redoStack.push(strokes);
+        strokes = undoStack.pop();
+        requestInk();
+    }
+
+    function redoInk() {
+        if (!redoStack.length || drawing()) return;
+        undoStack.push(strokes);
+        strokes = redoStack.pop();
         requestInk();
     }
 

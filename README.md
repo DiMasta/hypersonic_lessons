@@ -130,8 +130,9 @@ uses the whole width of the panel. The browser remembers these choices.
   draws with a **pen** on top of everything; with `Shift` held the line goes straight –
   horizontal, vertical or diagonal, whichever is closest to the mouse's movement
   (pressing `Shift` in the middle of a stroke straightens the rest of it). The drawings
-  stay while you step through the replay; `Ctrl+Z` takes back the last one and `C` clears
-  them all. A click without dragging still toggles the tooltip.
+  stay while you step through the replay; `Ctrl+Z` undoes the last one, `Ctrl+Y` (or
+  `Ctrl+Shift+Z`) redoes it, and `Delete` (or `C`) clears them all – a clear can be undone
+  too. A click without dragging still toggles the tooltip.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;
