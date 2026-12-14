@@ -92,7 +92,7 @@ hidden, and the tree layout changed, in the menu (*View*); without the frontier 
 uses the whole width of the panel. The browser remembers these choices.
 
 * Hovering a cell (on the board, in the tree or in the frontier) turns its row and column
-  indices on the board's edges red and shows a tooltip: column / row index, depth, parent,
+  indices on the board's edges red and shows a tooltip: the cell on one line (`56: (colIdx=4, rowIdx=4)`, the index only with the cell indices shown), depth, parent,
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the

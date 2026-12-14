@@ -1805,11 +1805,12 @@
         const target = view.target;
         const isTarget = !!target && target.row === row && target.col === col;
         const depth = snap ? snap.depth[i] : -1;
+        // the cell on one line: "56: (colIdx=4, rowIdx=4)", the index only when the indices
+        // are shown, the coordinates in the chosen order
+        const coords = viewOptions.coords === 'rc'
+            ? `(rowIdx=${row}, colIdx=${col})` : `(colIdx=${col}, rowIdx=${row})`;
+        const head = `<div class="cell-head">${viewOptions.indices ? `${cellIndex(row, col)}: ` : ''}${coords}</div>`;
         const rows = [
-            ...(viewOptions.coords === 'rc'
-                ? [['Row Index', row], ['Column Index', col]]
-                : [['Column Index', col], ['Row Index', row]]),
-            ...(viewOptions.indices ? [['Cell Index', cellIndex(row, col)]] : []),
             ['Depth', depth >= 0 ? depth : '–'],
             ['Parent', snap && snap.parent[i] >= 0
                 ? cellLabel(Math.floor(snap.parent[i] / WIDTH), snap.parent[i] % WIDTH) : '–'],
@@ -1822,7 +1823,7 @@
             ['Target', yes(isTarget)],
         ];
         const line = ([k, v]) => `<div><span>${k}</span><span>${v}</span></div>`;
-        let html = rows.map(line).join('');
+        let html = head + rows.map(line).join('');
 
         // Bombs and players standing on the cell
         const name = (owner) => (replay.names && replay.names[owner]) || `Player ${owner}`;
