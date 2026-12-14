@@ -27,7 +27,6 @@
     const TARGET_RING = '#ff3030';
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
-    const TREE_PATH_COLOR = '#22d3ee';   // path from the source to the hovered tree node
     const BOX_LINE_COLOR = '#d08c45';    // dashed lines from the target to its boxes: crate brown
     const FRONTIER_F_COLOR = '#6a1b9a';     // priority f in the frontier (on the yellow entries)
     const FRONTIER_F_HEAD = '#d6a6f0';      // its column heading
@@ -478,8 +477,6 @@
             if (tooltipEnabled) drawBoxLines(target, targetBoxes);
         }
 
-        // a tree node hovered: its path from the source, under the depths so they stay readable
-        if (hover && hover.fromTree && snapshot && !codeMode()) drawTreePath(snapshot, hover);
         // Depth of every cell the search has reached (frontier, visited, path)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -927,9 +924,7 @@
             ctx.closePath();
         };
 
-        // edges; the branch of a hovered node in cyan, like its path on the board
-        const branch = hover && hover.fromTree
-            ? new Set(treeBranch(snapshot, hover.row * WIDTH + hover.col) || []) : new Set();
+        // edges
         ctx.lineCap = 'round';
         for (const [p, kids] of children) {
             if (!packed.pos.has(p)) continue;
@@ -937,9 +932,8 @@
             for (const k of kids) {
                 const [kx, ky] = xy(k);
                 const path = snapshot.onPath[p] && snapshot.onPath[k];
-                const hovered = branch.has(p) && branch.has(k);
-                ctx.strokeStyle = hovered ? TREE_PATH_COLOR : path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
-                ctx.lineWidth = hovered || path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
+                ctx.strokeStyle = path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
+                ctx.lineWidth = path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
                 ctx.beginPath();
                 ctx.moveTo(px, py);
                 ctx.lineTo(kx, ky);
@@ -986,42 +980,16 @@
         return branch[0] === root ? branch : null;
     }
 
-    // Hovering a tree node: its branch, from the source, drawn on the board (also when the
-    // tooltip is hidden)
-    function drawTreePath(snapshot, cell) {
+    // Hovering a tree node shows its branch like the final path: the snapshot drawn has
+    // the branch as the path (green cells, green nodes and edges in the tree) instead.
+    function withBranchAsPath(snapshot, cell) {
         const branch = treeBranch(snapshot, cell.row * WIDTH + cell.col);
-        if (!branch || branch.length < 2) return;
-        const pts = branch.map((i) => [cellX(i % WIDTH) + CELL / 2, cellY(Math.floor(i / WIDTH)) + CELL / 2]);
-        const [ex, ey] = pts[pts.length - 1];
-        const [bx, by] = pts[pts.length - 2];
-        const len = Math.hypot(ex - bx, ey - by);
-        const ux = (ex - bx) / len, uy = (ey - by) / len;
-        const head = 26;
-        const tip = [ex - ux * 14, ey - uy * 14];   // the arrow stops short of the centre
-        ctx.save();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (const [color, width] of [['#000000', 16], [TREE_PATH_COLOR, 9]]) {
-            ctx.strokeStyle = color;
-            ctx.fillStyle = color;
-            ctx.lineWidth = width;
-            ctx.beginPath();
-            ctx.moveTo(pts[0][0], pts[0][1]);
-            for (let k = 1; k < pts.length - 1; ++k) ctx.lineTo(pts[k][0], pts[k][1]);
-            ctx.lineTo(tip[0] - ux * head * 0.7, tip[1] - uy * head * 0.7);
-            ctx.stroke();
-            ctx.beginPath();   // the source
-            ctx.arc(pts[0][0], pts[0][1], width + 3, 0, Math.PI * 2);
-            ctx.fill();
-            const grow = color === '#000000' ? 4 : 0;   // arrow head at the hovered cell
-            ctx.beginPath();
-            ctx.moveTo(tip[0] + ux * grow, tip[1] + uy * grow);
-            ctx.lineTo(tip[0] - ux * (head + grow) - uy * (head * 0.6 + grow), tip[1] - uy * (head + grow) + ux * (head * 0.6 + grow));
-            ctx.lineTo(tip[0] - ux * (head + grow) + uy * (head * 0.6 + grow), tip[1] - uy * (head + grow) - ux * (head * 0.6 + grow));
-            ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
+        if (!branch) return snapshot;
+        const onPath = new Uint8Array(snapshot.onPath.length);
+        for (const i of branch) onPath[i] = 1;
+        const flags = snapshot.flags.map((f, i) => (onPath[i] ? FLAG_PATH
+            : snapshot.inFrontier[i] ? FLAG_FRONTIER : snapshot.visited[i] ? FLAG_VISITED : 0));
+        return { ...snapshot, onPath, flags };
     }
 
     // ---------------------------------------------------------------- pseudo code
@@ -1465,10 +1433,12 @@
             else if (state.run > 1) best = info.runs[state.run - 2].best;
         }
 
-        view.snapshot = snapshot;
+        view.snapshot = snapshot;   // the tooltip tells the real flags
         view.target = run ? run.target : null;
+        // a tree node hovered: its branch from the source shown as the path
+        if (snapshot && hover && hover.fromTree && !codeMode()) snapshot = withBranchAsPath(snapshot, hover);
 
-        const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange) : [];
+        const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange, info.items) : [];
         drawBoard(turn, info, snapshot, view.target, targetBoxes);
         hitboxes = [];
         drawHeader(best);
@@ -1820,7 +1790,7 @@
     function boxesInRange(row, col) {
         const info = turnInfo(state.turn);
         if (!info.player || info.chars[row][col] !== '.') return '–';
-        return HSCore.countBoxesInRange(info.chars, row, col, info.playerRange);
+        return HSCore.countBoxesInRange(info.chars, row, col, info.playerRange, info.items);
     }
 
     function updateTooltip() {

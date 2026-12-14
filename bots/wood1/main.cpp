@@ -14,6 +14,7 @@ constexpr int WIDTH = 13;
 constexpr int DIRS_COUNT = 4;
 constexpr int PLAYER_TYPE = 0;
 constexpr int BOMB_TYPE = 1;
+constexpr int ITEM_TYPE = 2;
 
 constexpr char EMPTY = '.';
 constexpr char WALL = 'X';
@@ -242,16 +243,28 @@ int main() {
         cin >> entities;
         cerr << entities << endl;
 
+        // Read all the entities first: the items come after the bombs, and an item stops
+        // an explosion (the item is destroyed, the cells behind it are not hit)
+        struct Entity { int type, owner, x, y, param1, param2; };
+        vector<Entity> entityList;
+        bool itemAt[HEIGHT][WIDTH] = {};
         for (int i = 0; i < entities; i++) {
-            int entity_type;
-            int owner;
-            int x;
-            int y;
-            int param1;
-            int param2;
-            cin >> entity_type >> owner;
-            cin >> x >> y >> param1 >> param2;
-            cerr << entity_type << ' ' << owner << ' ' << x << ' ' << y << ' ' << param1 << ' ' << param2 << endl;
+            Entity e;
+            cin >> e.type >> e.owner;
+            cin >> e.x >> e.y >> e.param1 >> e.param2;
+            cerr << e.type << ' ' << e.owner << ' ' << e.x << ' ' << e.y << ' ' << e.param1 << ' ' << e.param2 << endl;
+            entityList.push_back(e);
+            if (ITEM_TYPE == e.type) {
+                itemAt[e.y][e.x] = true;
+            }
+        }
+
+        for (const Entity& e : entityList) {
+            const int entity_type = e.type;
+            const int owner = e.owner;
+            const int x = e.x;
+            const int y = e.y;
+            const int param2 = e.param2;
 
             if (PLAYER_TYPE == entity_type && my_id == owner) {
                 playerPos.rowIdx = y;
@@ -275,6 +288,9 @@ int main() {
                         }
 
                         cellChar = ENEMY_BOMB_TARGET;
+                        if (itemAt[dirPos.rowIdx][dirPos.colIdx]) {
+                            break;    // the item is hit and stops the explosion
+                        }
                     }
                 }
             }
@@ -314,8 +330,8 @@ int main() {
                                 ++boxesInRange;
                                 break;
                             }
-                            else if (WALL == checkCellChar) {
-                                break;
+                            else if (WALL == checkCellChar || itemAt[dirPos.rowIdx][dirPos.colIdx]) {
+                                break;    // an item stops the explosion too
                             }
                         }
                     }

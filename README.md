@@ -21,7 +21,8 @@ The board on the right:
   the search tree and the frontier name cells by their index (the frontier adds the cell
   as a small subscript), and every tree node is labelled whatever the size of the tree.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
-  semi-transparent explosion. Each bomb has a badge with the turns left before it
+  semi-transparent explosion. A blast stops at a box or a wall, and at a reward (the
+  reward's cell is hit, the cells behind it are not), as in the game. Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
@@ -83,10 +84,10 @@ as the panel allows. Hiding the frontier (`F`) removes the `frontier` variable.
 ### Hovering and view options
 
 Hovering a frontier entry or a tree node outlines its cell on the board, and hovering a
-board cell highlights its tree node and frontier entries. Hovering a **tree node** also draws its
-branch – the shortest path from the source to that cell found so far – in cyan: in the
-tree and on the board, from the source to an arrow on the cell (it stays when the tooltip
-is hidden). The tree and the frontier can be
+board cell highlights its tree node and frontier entries. Hovering a **tree node** also shows its
+branch – the shortest path from the source to that cell found so far – the way the final
+path is shown: green cells on the board, green nodes and edges in the tree (the tooltip
+keeps the cell's real flags). The tree and the frontier can be
 hidden, and the tree layout changed, in the menu (*View*); without the frontier the tree
 uses the whole width of the panel. The browser remembers these choices.
 
@@ -262,6 +263,7 @@ so browsers do not keep using cached copies from GitHub Pages.
 
 * `bots/wood1/main.cpp` – the C++ bot for the A* lesson (Wood league 1). Each turn it
   marks the cells hit by enemy bombs, picks the empty cell with the most boxes in range
+  (a blast stops at the first box, wall or reward – rewards stop explosions in the game)
   (ties broken by the shortest A* path) and moves there, then bombs on arrival. The A*
   updates a frontier cell when it finds a shorter path to it (a new copy is pushed to
   the frontier – a priority queue – and outdated copies are skipped when popped).
