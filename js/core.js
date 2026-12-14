@@ -8,7 +8,6 @@
     const WIDTH = 13;
     const PLAYER_TYPE = 0;
     const BOMB_TYPE = 1;
-    const ITEM_TYPE = 2;
 
     const EMPTY = '.';
     const WALL = 'X';
@@ -26,8 +25,9 @@
     const isBox = (ch) => ch === EMPTY_BOX || ch === BOMB_BOX || ch === RANGE_BOX;
 
     // ---- std::priority_queue<FrontierElement> (max-heap on operator<, which is reversed) ----
-    // FrontierElement::operator< : a.h > b.h
-    const less = (a, b) => a.h > b.h;
+    // FrontierElement::operator< : a.h > b.h, on equal priority a.order > b.order, so the
+    // entry pushed first is popped first (FIFO among equal f)
+    const less = (a, b) => (a.h !== b.h ? a.h > b.h : a.order > b.order);
 
     function pushHeap(arr, holeIndex, topIndex, value) {
         let parent = Math.floor((holeIndex - 1) / 2);
@@ -82,8 +82,6 @@
         const chars = turn.grid.map((row) => row.split(''));
         let player = null;
         let playerRange = -1;
-        // an item stops an explosion (it is destroyed, the cells behind it are not hit)
-        const items = new Set(turn.entities.filter((e) => e[0] === ITEM_TYPE).map((e) => e[3] * WIDTH + e[2]));
 
         for (const [type, owner, x, y, param1, param2] of turn.entities) {
             if (type === PLAYER_TYPE && owner === myId) {
@@ -100,7 +98,6 @@
                         const ch = chars[r][c];
                         if (isBox(ch) || ch === WALL) break;
                         chars[r][c] = ENEMY_BOMB_TARGET;
-                        if (items.has(r * WIDTH + c)) break;   // the item is hit and stops it
                     }
                 }
             }
@@ -108,7 +105,7 @@
                 chars[y][x] = BOMB;
             }
         }
-        return { chars, player, playerRange, items };
+        return { chars, player, playerRange };
     }
 
     const walkable = (ch) =>
@@ -178,7 +175,8 @@
             };
         };
 
-        frontier.push({ r: source.row, c: source.col, h: manhattan(source.row, source.col, target.row, target.col) });
+        let pushCount = 0;   // push counter: FIFO among equal f
+        frontier.push({ r: source.row, c: source.col, h: manhattan(source.row, source.col, target.row, target.col), order: pushCount++ });
         inFrontier[idx(source.row, source.col)] = 1;
         depth[idx(source.row, source.col)] = 0;
 
@@ -221,7 +219,7 @@
                     linked[ni] = links++;
                     depth[ni] = newDepth;
                     const h = newDepth + manhattan(nr, nc, target.row, target.col);
-                    frontier.push({ r: nr, c: nc, h });
+                    frontier.push({ r: nr, c: nc, h, order: pushCount++ });
                 }
             }
         }
@@ -300,7 +298,8 @@
         depth[si] = 0;
         if (at(LINE.INIT, { cell: source })) return result;
         const f0 = heuristic(si);
-        frontier.push({ r: source.row, c: source.col, h: f0 });
+        let pushCount = 0;   // push counter: FIFO among equal f
+        frontier.push({ r: source.row, c: source.col, h: f0, order: pushCount++ });
         inFrontier[si] = 1;
         if (at(LINE.PUSH_SOURCE, { pushed: source, f: f0, h: f0 })) return result;
 
@@ -356,7 +355,7 @@
                 const h = manhattan(nr, nc, target.row, target.col);
                 vars.h = h;
                 vars.f = g + h;
-                frontier.push({ r: nr, c: nc, h: g + h });
+                frontier.push({ r: nr, c: nc, h: g + h, order: pushCount++ });
                 inFrontier[ni] = 1;
                 if (at(LINE.PUSH, { pushed: vars.n, f: g + h, h })) return result;
             }
@@ -386,7 +385,7 @@
     }
 
     /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
-    function boxesInRangeCells(chars, r, c, playerRange, items) {
+    function boxesInRangeCells(chars, r, c, playerRange) {
         const boxes = [];
         for (const [dr, dc] of DIR_CHANGE) {
             let rr = r, cc = c;
@@ -395,15 +394,15 @@
                 if (!isValid(rr, cc)) break;
                 const ch = chars[rr][cc];
                 if (isBox(ch)) { boxes.push({ row: rr, col: cc }); break; }
-                else if (ch === WALL || (items && items.has(rr * WIDTH + cc))) break;   // items stop it too
+                else if (ch === WALL) break;
             }
         }
         return boxes;
     }
 
     /** Boxes a bomb placed on (r, c) would hit, counted like main() does (one per direction). */
-    function countBoxesInRange(chars, r, c, playerRange, items) {
-        return boxesInRangeCells(chars, r, c, playerRange, items).length;
+    function countBoxesInRange(chars, r, c, playerRange) {
+        return boxesInRangeCells(chars, r, c, playerRange).length;
     }
 
     /**
@@ -412,7 +411,7 @@
      */
     function analyzeTurn(turn, myId) {
         const built = buildTurn(turn, myId);
-        const { chars, player, playerRange, items } = built;
+        const { chars, player, playerRange } = built;
         const runs = [];
         if (!player) return { ...built, runs };
 
@@ -421,7 +420,7 @@
         for (let r = 0; r < HEIGHT; ++r) {
             for (let c = 0; c < WIDTH; ++c) {
                 if (chars[r][c] !== EMPTY) continue;
-                const boxesInRange = countBoxesInRange(chars, r, c, playerRange, items);
+                const boxesInRange = countBoxesInRange(chars, r, c, playerRange);
 
                 if (boxesInRange >= best.boxes) {
                     const target = { row: r, col: c };
