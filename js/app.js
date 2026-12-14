@@ -100,6 +100,7 @@
             showLoadError(id, loadError);
             toggleMenu(true);
         }
+        syncStates();
         const saved = await savedList;
         replayLists.database = !!saved;
         replayLists.saved = saved || [];
@@ -1814,6 +1815,7 @@
         const show = open === undefined ? menu.hidden : open;
         menu.hidden = !show;
         $('menu-button').classList.toggle('open', show);
+        if (show) syncStates();   // states saved meanwhile on other devices
     }
 
     // Window with the step sliders and buttons
@@ -1884,11 +1886,10 @@
         $('steps-button').addEventListener('click', () => toggleSteps());
         fillStateSelect();
         $('state-select').addEventListener('change', (e) => {
-            const number = Number(e.target.value);
-            if (number) loadState(number);
+            if (e.target.value) loadState(e.target.value);
             else fillStateSelect();
         });
-        $('state-load').addEventListener('click', () => loadState(Number($('state-select').value)));
+        $('state-load').addEventListener('click', () => loadState($('state-select').value));
         $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
         for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices'], ['show-rewards', 'rewards']]) {
@@ -2038,21 +2039,24 @@
     }
 
     // ---------------------------------------------------------------- saved states
-    // Ctrl+S puts the current step (replay, player, turn, search, iteration) and view
-    // (View options, tooltip and lines on / off) on top of a list kept by the browser;
-    // the menu's Saved states list brings one back.
+    // Ctrl+S saves the current step (replay, player, turn, search, iteration) and view
+    // (View options, tooltip and lines on / off); the menu's Saved states list brings one
+    // back. They are kept in the worker's database, shared by every device and visitor
+    // (worker/replay-proxy.js, /states). Without the database (or while it cannot be
+    // reached) they are kept by the browser, and moved to the database once it answers.
     const STATES_KEY = 'hs-states';
-    let savedStates = [];
+    let localStates = [];     // kept by this browser: {number, ...state}
+    let sharedStates = null;  // from the database: {id, ...state}, newest first; null = none
     try {
-        savedStates = JSON.parse(localStorage.getItem(STATES_KEY) || '[]');
-        if (!Array.isArray(savedStates)) savedStates = [];
+        localStates = JSON.parse(localStorage.getItem(STATES_KEY) || '[]');
+        if (!Array.isArray(localStates)) localStates = [];
     } catch (err) {
-        savedStates = [];
+        localStates = [];
     }
 
     function storeStates() {
         try {
-            localStorage.setItem(STATES_KEY, JSON.stringify(savedStates));
+            localStorage.setItem(STATES_KEY, JSON.stringify(localStates));
             return true;
         } catch (err) {
             return false;
@@ -2062,28 +2066,35 @@
     const stepText = (s) => `turn ${s.turn + 1} · search ${s.run} · iteration ${s.iter}` +
         (s.view && s.view.panel === 'code' && s.step !== undefined ? ` · line step ${s.step}` : '');
 
+    // every state in the list: key 's<id>' (shared) or 'l<number>' (this browser only)
+    function allStates() {
+        return [
+            ...(sharedStates || []).map((s) => ({ ...s, key: `s${s.id}`, name: String(s.id) })),
+            ...localStates.map((s) => ({ ...s, key: `l${s.number}`, name: `local ${s.number}` })),
+        ];
+    }
+
     function fillStateSelect(selected) {
         const select = $('state-select');
+        const states = allStates();
         select.innerHTML = '';
         const first = document.createElement('option');
         first.value = '';
-        first.textContent = savedStates.length ? 'Choose a saved state…' : 'None yet – Ctrl+S saves one';
+        first.textContent = states.length ? 'Choose a saved state…' : 'None yet – Ctrl+S saves one';
         select.appendChild(first);
-        for (const s of savedStates) {   // newest first
+        for (const s of states) {
             const option = document.createElement('option');
-            option.value = String(s.number);
-            option.textContent = `${s.number}. ${stepText(s)} · replay ${s.replay}`;
+            option.value = s.key;
+            option.textContent = `${s.name}. ${stepText(s)} · replay ${s.replay}`;
             select.appendChild(option);
         }
-        select.value = selected ? String(selected) : '';
+        select.value = selected && states.some((s) => s.key === selected) ? selected : '';
         $('state-load').disabled = !select.value;
         $('state-delete').disabled = !select.value;
     }
 
-    function saveState() {
-        const number = savedStates.reduce((m, s) => Math.max(m, s.number), 0) + 1;
-        const entry = {
-            number,
+    function currentState() {
+        return {
             replay: replayId,
             player: myId,
             turn: state.turn,
@@ -2092,18 +2103,94 @@
             step: state.step,
             view: { ...viewOptions },
             overlays: tooltipEnabled,
-            savedAt: new Date().toISOString(),
         };
-        savedStates.unshift(entry);
+    }
+
+    async function postState(entry) {
+        const { number, savedAt, ...body } = entry;
+        const response = await fetch(`${proxyBase()}/states`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const answer = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(answer.error || `HTTP ${response.status}`);
+        return answer;
+    }
+
+    function saveLocally(entry, why) {
+        const number = localStates.reduce((m, s) => Math.max(m, s.number), 0) + 1;
+        localStates.unshift({ number, ...entry, savedAt: new Date().toISOString() });
         const kept = storeStates();
         fillStateSelect();
         showToast(kept
-            ? `Saved state ${number}: ${stepText(entry)}`
-            : `State ${number} saved until the page is closed (the browser does not allow storage)`);
+            ? `Saved state local ${number} in this browser${why}: ${stepText(entry)}`
+            : `State local ${number} saved until the page is closed${why}`);
     }
 
-    async function loadState(number) {
-        const s = savedStates.find((e) => e.number === number);
+    async function saveState() {
+        const entry = currentState();
+        if (!sharedStates) {
+            saveLocally(entry, '');
+            return;
+        }
+        try {
+            const saved = await postState(entry);
+            sharedStates.unshift(saved);
+            fillStateSelect();
+            showToast(`Saved state ${saved.id} for every device: ${stepText(saved)}`);
+        } catch (err) {
+            saveLocally(entry, ` (the database: ${err.message})`);
+        }
+    }
+
+    /** The shared states from the database; null when the worker keeps none. */
+    async function fetchSharedStates() {
+        const proxy = proxyBase();
+        if (!proxy) return null;
+        try {
+            const timeout = AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
+            const response = await fetch(`${proxy}/states`, { signal: timeout, cache: 'no-store' });
+            if (!response.ok) return null;
+            const list = await response.json();
+            return Array.isArray(list) ? list : null;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    // Reloads the shared list (at start and when the menu opens) and moves the states kept
+    // by this browser into the database, oldest first.
+    let statesSync = null;
+    function syncStates() {
+        if (statesSync) return statesSync;
+        statesSync = (async () => {
+            const list = await fetchSharedStates();
+            if (!list) return;
+            sharedStates = list;
+            let moved = 0;
+            for (const local of [...localStates].reverse()) {
+                try {
+                    sharedStates.unshift(await postState(local));
+                } catch (err) {
+                    break;
+                }
+                localStates = localStates.filter((s) => s !== local);
+                moved++;
+            }
+            if (moved) {
+                storeStates();
+                showToast(`Moved ${moved} saved state${moved > 1 ? 's' : ''} from this browser to the shared list`);
+            }
+        })().finally(() => {
+            statesSync = null;
+            fillStateSelect($('state-select').value);
+        });
+        return statesSync;
+    }
+
+    async function loadState(key) {
+        const s = allStates().find((e) => e.key === key);
         if (!s) return;
         stop();
         if (s.replay !== replayId) {
@@ -2127,17 +2214,33 @@
         tooltipEnabled = s.overlays !== false;
         hover = null;
         render();
-        fillStateSelect(number);
-        setStatus(`Loaded state ${number}: ${stepText(s)}`);
+        fillStateSelect(key);
+        setStatus(`Loaded state ${s.name}: ${stepText(s)}`);
     }
 
-    function deleteState() {
-        const number = Number($('state-select').value);
-        if (!number) return;
-        savedStates = savedStates.filter((e) => e.number !== number);
-        storeStates();
+    async function deleteState() {
+        const key = $('state-select').value;
+        const s = allStates().find((e) => e.key === key);
+        if (!s) return;
+        if (s.id !== undefined) {
+            if (!confirm(`Delete state ${s.name} for every device?`)) return;
+            try {
+                const response = await fetch(`${proxyBase()}/states/${s.id}`, { method: 'DELETE' });
+                if (!response.ok) {
+                    const answer = await response.json().catch(() => ({}));
+                    throw new Error(answer.error || `HTTP ${response.status}`);
+                }
+            } catch (err) {
+                setStatus(`Could not delete state ${s.name}: ${err.message}`, true);
+                return;
+            }
+            sharedStates = sharedStates.filter((e) => e.id !== s.id);
+        } else {
+            localStates = localStates.filter((e) => e.number !== s.number);
+            storeStates();
+        }
         fillStateSelect();
-        setStatus(`Deleted state ${number}`);
+        setStatus(`Deleted state ${s.name}`);
     }
 
     let toastTimer = null;

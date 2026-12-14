@@ -105,8 +105,8 @@ uses the whole width of the panel. The browser remembers these choices.
     *My player*, the player whose bot logic is visualized;
   * *Saved states* – the states saved with `Ctrl+S` (newest first); choosing one brings
     back its replay, player, turn, A* search, iteration and view (View options, tooltip
-    and lines on / off). *Delete* removes the chosen one. They are kept by the browser,
-    so each device has its own list;
+    and lines on / off). *Delete* removes the chosen one. They are kept in the worker's
+    database, so every device shows the same list (see *Saved replays and states* below);
   * *View* – left panel: search tree or pseudo code (`Ctrl+D`), show / hide the tree / code
     (`T`), the frontier (`F`), the cell indices (`I`) and the rewards – the power-ups on
     the floor and in the boxes (`O`), coordinates `(column, row)` or
@@ -187,7 +187,7 @@ replayProxy: 'https://hypersonic-replays.<your-subdomain>.workers.dev',
 To serve the page from another site, add its origin to the worker's `ALLOWED_ORIGINS`
 variable (comma separated; see `worker/wrangler.toml`).
 
-#### Saved replays (Cloudflare D1 database)
+#### Saved replays and states (Cloudflare D1 database)
 
 The menu's *Replay* list shows the **lesson replays** bundled in `data/` and the
 **saved replays** kept in a Cloudflare D1 database (SQLite) connected to the worker.
@@ -202,6 +202,18 @@ The worker stores the raw CodinGame replay and answers:
 * `POST /replays/<gameId>` – saves a Hypersonic replay (only from the allowed origins);
 * `GET /replay/<gameId>` – a saved replay from the database, otherwise from CodinGame.
 
+The **saved states** (`Ctrl+S`) are kept in the same database, so they are available on
+every device you present from. The worker answers:
+
+* `GET /states` – the saved states, newest first (`id`, `savedAt`, replay, player, turn,
+  search, iteration, line step, view options);
+* `POST /states` – saves a state (JSON body, only from the allowed origins);
+* `DELETE /states/<id>` – deletes one (the menu asks first, as it is gone for everyone).
+
+Without the database, or while the worker cannot be reached, the page keeps new states
+in the browser (listed as *local N*); the next time the database answers they are moved
+into it.
+
 Setting up the database (one time), in the Cloudflare dashboard:
 
 1. **Storage & databases → D1 SQL database → Create database**, name it
@@ -210,7 +222,7 @@ Setting up the database (one time), in the Cloudflare dashboard:
    D1 database**, variable name `DB`, database `hypersonic-lessons`, then save / deploy.
 3. **Edit code**, replace the code with `worker/replay-proxy.js`, click **Deploy**.
 4. `https://hypersonic-replays.<your-subdomain>.workers.dev/` now answers
-   `{"ok":true,"database":true}`. The worker creates its table on first use.
+   `{"ok":true,"database":true,"states":true}`. The worker creates its tables on first use.
 
 Without the binding the worker still downloads replays and the page simply shows no
 Save button. To remove a saved replay, run

@@ -1,5 +1,6 @@
 // Cloudflare Worker: relays CodinGame Hypersonic replays to the A* visualization and
-// keeps a list of saved replays in a Cloudflare D1 database.
+// keeps the saved replays and the saved states (views of a replay's step, for the
+// lessons) in a Cloudflare D1 database, shared by everyone who opens the site.
 //
 // CodinGame's (undocumented) replay endpoint sends no CORS headers and rejects requests
 // that carry a foreign Origin, so the page cannot call it from the browser. This worker
@@ -9,10 +10,13 @@
 //                               from the database when saved, else from CodinGame
 //   GET  /replays           ->  [{id, title, turns, savedAt}]  the saved replays
 //   POST /replays/<gameId>  ->  saves the replay in the database, answers its list entry
-//   GET  /                  ->  {"ok":true, "database":true|false}  (health check)
+//   GET  /states            ->  [{id, savedAt, ...state}]  the saved states, newest first
+//   POST /states            ->  saves the state in the JSON body, answers {id, savedAt, ...}
+//   DELETE /states/<id>     ->  deletes a saved state
+//   GET  /                  ->  {"ok":true, "database":true|false, "states":true}  (health check)
 //
 // The database is optional: bind a D1 database as `DB` (worker Settings -> Bindings) to
-// enable /replays. The table is created on first use.
+// enable /replays and /states. The tables are created on first use.
 //
 // Allowed origins: the GitHub Pages site plus localhost for local testing. Override with
 // the ALLOWED_ORIGINS variable (comma separated) in the worker's settings if needed.
@@ -22,11 +26,18 @@ const DEFAULT_ALLOWED_ORIGINS = ['https://dimasta.github.io'];
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const CACHE_SECONDS = 7 * 24 * 3600;   // finished replays never change
 const MAX_REPLAY_BYTES = 1900000;      // a D1 row holds at most 2 MB
+const MAX_STATE_BYTES = 16384;         // a saved state is a few hundred bytes
+const MAX_STATES = 1000;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS replays (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     turns INTEGER NOT NULL,
+    saved_at TEXT NOT NULL,
+    data TEXT NOT NULL
+)`;
+const STATES_SCHEMA = `CREATE TABLE IF NOT EXISTS states (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     saved_at TEXT NOT NULL,
     data TEXT NOT NULL
 )`;
@@ -42,7 +53,7 @@ function allowedOrigin(request, env) {
 
 function corsHeaders(origin) {
     const headers = {
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
         'Access-Control-Max-Age': '86400',
         Vary: 'Origin',
@@ -117,7 +128,11 @@ function describeReplay(text, gameId) {
 let schemaReady = null;
 function database(env) {
     if (!env || !env.DB) return null;
-    if (!schemaReady) schemaReady = env.DB.prepare(SCHEMA).run().catch((err) => { schemaReady = null; throw err; });
+    if (!schemaReady) {
+        schemaReady = env.DB.prepare(SCHEMA).run()
+            .then(() => env.DB.prepare(STATES_SCHEMA).run())
+            .catch((err) => { schemaReady = null; throw err; });
+    }
     return schemaReady.then(() => env.DB);
 }
 
@@ -145,12 +160,59 @@ async function saveReplay(db, gameId, ctx) {
     return { status: 201, body: { id: gameId, title: info.title, turns: info.turns, savedAt } };
 }
 
+// ---------------------------------------------------------------- saved states
+
+const stateEntry = (row) => ({ ...JSON.parse(row.data), id: row.id, savedAt: row.saved_at });
+
+async function listStates(db) {
+    const { results } = await db.prepare('SELECT id, saved_at, data FROM states ORDER BY id DESC').all();
+    return results.map(stateEntry);
+}
+
+/** Checks a state sent by the page: replay id, player, step and view (other fields dropped). */
+function validState(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    const int = (v) => Number.isInteger(v) && v >= 0 && v < 100000;
+    if (!/^\d{1,12}$/.test(String(body.replay))) return null;
+    if (![body.player, body.turn, body.run, body.iter].every(int)) return null;
+    if (body.step !== undefined && body.step !== null && !int(body.step)) return null;
+    const view = body.view && typeof body.view === 'object' && !Array.isArray(body.view) ? body.view : {};
+    return {
+        replay: String(body.replay),
+        player: body.player,
+        turn: body.turn,
+        run: body.run,
+        iter: body.iter,
+        ...(int(body.step) ? { step: body.step } : {}),
+        view,
+        overlays: body.overlays !== false,
+    };
+}
+
+async function saveState(db, request) {
+    const text = await request.text();
+    if (text.length > MAX_STATE_BYTES) return { status: 413, body: { error: 'The state is too large' } };
+    let state;
+    try {
+        state = validState(JSON.parse(text));
+    } catch (err) {
+        state = null;
+    }
+    if (!state) return { status: 400, body: { error: 'Not a valid state' } };
+    const { count } = await db.prepare('SELECT COUNT(*) AS count FROM states').first();
+    if (count >= MAX_STATES) return { status: 507, body: { error: `At most ${MAX_STATES} states can be saved` } };
+    const savedAt = new Date().toISOString();
+    const row = await db.prepare('INSERT INTO states (saved_at, data) VALUES (?, ?) RETURNING id, saved_at, data')
+        .bind(savedAt, JSON.stringify(state)).first();
+    return { status: 201, body: stateEntry(row) };
+}
+
 async function handle(request, env, ctx, origin) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
     if (request.method === 'GET' && (path === '/' || path === '/ping')) {
-        return json({ ok: true, database: !!(env && env.DB) }, 200, origin);
+        return json({ ok: true, database: !!(env && env.DB), states: true }, 200, origin);
     }
 
     const replay = /^\/replay\/(\d{1,12})$/.exec(path);
@@ -191,7 +253,30 @@ async function handle(request, env, ctx, origin) {
         return json({ error: 'Method not allowed' }, 405, origin);
     }
 
-    return json({ error: 'Use /replay/<gameId> or /replays' }, 404, origin);
+    const stateId = /^\/states\/(\d{1,12})$/.exec(path);
+    if (path === '/states' || stateId) {
+        const dbReady = database(env);
+        if (!dbReady) return json({ error: 'No database is connected to the worker' }, 501, origin);
+        const db = await dbReady;
+        if (path === '/states' && request.method === 'GET') {
+            return json(await listStates(db), 200, origin, { 'Cache-Control': 'no-store' });
+        }
+        // changes are open to the site's visitors only (browsers send the Origin header)
+        if (request.method !== 'GET' && !origin) {
+            return json({ error: 'Saving is allowed only from the lesson site' }, 403, origin);
+        }
+        if (path === '/states' && request.method === 'POST') {
+            const result = await saveState(db, request);
+            return json(result.body, result.status, origin);
+        }
+        if (stateId && request.method === 'DELETE') {
+            await db.prepare('DELETE FROM states WHERE id = ?').bind(Number(stateId[1])).run();
+            return json({ deleted: Number(stateId[1]) }, 200, origin);
+        }
+        return json({ error: 'Method not allowed' }, 405, origin);
+    }
+
+    return json({ error: 'Use /replay/<gameId>, /replays or /states' }, 404, origin);
 }
 
 export default {
