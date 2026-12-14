@@ -27,6 +27,7 @@
     const TARGET_RING = '#ff3030';
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
+    const TREE_PATH_COLOR = '#22d3ee';   // path from the source to the hovered tree node
     const BOX_LINE_COLOR = '#d08c45';    // dashed lines from the target to its boxes: crate brown
     const FRONTIER_F_COLOR = '#6a1b9a';     // priority f in the frontier (on the yellow entries)
     const FRONTIER_F_HEAD = '#d6a6f0';      // its column heading
@@ -473,10 +474,12 @@
             drawTargetBoxes(target, targetBoxes.length);
             ctx.fillStyle = TARGET_COLOR;
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
-            // shown and hidden with the tooltip (left click)
+            // shown and hidden with the tooltip (right click)
             if (tooltipEnabled) drawBoxLines(target, targetBoxes);
         }
 
+        // a tree node hovered: its path from the source, under the depths so they stay readable
+        if (hover && hover.fromTree && snapshot && !codeMode()) drawTreePath(snapshot, hover);
         // Depth of every cell the search has reached (frontier, visited, path)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -924,7 +927,9 @@
             ctx.closePath();
         };
 
-        // edges
+        // edges; the branch of a hovered node in cyan, like its path on the board
+        const branch = hover && hover.fromTree
+            ? new Set(treeBranch(snapshot, hover.row * WIDTH + hover.col) || []) : new Set();
         ctx.lineCap = 'round';
         for (const [p, kids] of children) {
             if (!packed.pos.has(p)) continue;
@@ -932,8 +937,9 @@
             for (const k of kids) {
                 const [kx, ky] = xy(k);
                 const path = snapshot.onPath[p] && snapshot.onPath[k];
-                ctx.strokeStyle = path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
-                ctx.lineWidth = path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
+                const hovered = branch.has(p) && branch.has(k);
+                ctx.strokeStyle = hovered ? TREE_PATH_COLOR : path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
+                ctx.lineWidth = hovered || path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
                 ctx.beginPath();
                 ctx.moveTo(px, py);
                 ctx.lineTo(kx, ky);
@@ -965,8 +971,57 @@
                 panelText(pairLabel(row, col), x, y + 1, size, ink, 'bold', 'center');
             }
             const hit = { x: Math.min(b.x, x - 8), y: Math.min(b.y, y - 8), w: Math.max(b.w, 16), h: Math.max(b.h, 16) };
-            hitboxes.push({ ...hit, row, col });
+            hitboxes.push({ ...hit, row, col, tree: true });
         }
+    }
+
+    // The tree's branch from the source to cell i (parent pointers), source first; the
+    // shortest path to i found so far.
+    function treeBranch(snapshot, i) {
+        const branch = [i];
+        const root = snapshot.source.row * WIDTH + snapshot.source.col;
+        while (branch[0] !== root && snapshot.parent[branch[0]] >= 0 && branch.length <= HEIGHT * WIDTH) {
+            branch.unshift(snapshot.parent[branch[0]]);
+        }
+        return branch[0] === root ? branch : null;
+    }
+
+    // Hovering a tree node: its branch, from the source, drawn on the board (also when the
+    // tooltip is hidden)
+    function drawTreePath(snapshot, cell) {
+        const branch = treeBranch(snapshot, cell.row * WIDTH + cell.col);
+        if (!branch || branch.length < 2) return;
+        const pts = branch.map((i) => [cellX(i % WIDTH) + CELL / 2, cellY(Math.floor(i / WIDTH)) + CELL / 2]);
+        const [ex, ey] = pts[pts.length - 1];
+        const [bx, by] = pts[pts.length - 2];
+        const len = Math.hypot(ex - bx, ey - by);
+        const ux = (ex - bx) / len, uy = (ey - by) / len;
+        const head = 26;
+        const tip = [ex - ux * 14, ey - uy * 14];   // the arrow stops short of the centre
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const [color, width] of [['#000000', 16], [TREE_PATH_COLOR, 9]]) {
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let k = 1; k < pts.length - 1; ++k) ctx.lineTo(pts[k][0], pts[k][1]);
+            ctx.lineTo(tip[0] - ux * head * 0.7, tip[1] - uy * head * 0.7);
+            ctx.stroke();
+            ctx.beginPath();   // the source
+            ctx.arc(pts[0][0], pts[0][1], width + 3, 0, Math.PI * 2);
+            ctx.fill();
+            const grow = color === '#000000' ? 4 : 0;   // arrow head at the hovered cell
+            ctx.beginPath();
+            ctx.moveTo(tip[0] + ux * grow, tip[1] + uy * grow);
+            ctx.lineTo(tip[0] - ux * (head + grow) - uy * (head * 0.6 + grow), tip[1] - uy * (head + grow) + ux * (head * 0.6 + grow));
+            ctx.lineTo(tip[0] - ux * (head + grow) + uy * (head * 0.6 + grow), tip[1] - uy * (head + grow) - ux * (head * 0.6 + grow));
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     // ---------------------------------------------------------------- pseudo code
@@ -1423,7 +1478,7 @@
         }
         if (viewOptions.frontier && !codeMode()) drawFrontier(snapshot);
         if (hover && hover.fromPanel) drawCellHighlight(hover);
-        // the Manhattan line is shown and hidden together with the tooltip (left click)
+        // the Manhattan line is shown and hidden together with the tooltip (right click)
         if (hover && tooltipEnabled && view.target && snapshot) {
             const i = hover.row * WIDTH + hover.col;
             if (snapshot.inFrontier[i] || snapshot.visited[i]) drawManhattanLine(hover, view.target);
@@ -1605,13 +1660,13 @@
             const prev = hover;
             if (x < PANEL_WIDTH) {
                 const hit = hitboxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
-                hover = hit ? { row: hit.row, col: hit.col, x, y, fromPanel: true } : null;
+                hover = hit ? { row: hit.row, col: hit.col, x, y, fromPanel: true, fromTree: !!hit.tree } : null;
             } else {
                 const col = Math.floor((x - BOARD_X) / CELL);
                 const row = Math.floor((y - BOARD_Y) / CELL);
                 hover = (row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) ? { row, col, x, y } : null;
             }
-            const changed = !prev !== !hover || (prev && hover && (prev.row !== hover.row || prev.col !== hover.col));
+            const changed = !prev !== !hover || (prev && hover && (prev.row !== hover.row || prev.col !== hover.col || !prev.fromTree !== !hover.fromTree));
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });

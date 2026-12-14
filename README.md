@@ -83,7 +83,10 @@ as the panel allows. Hiding the frontier (`F`) removes the `frontier` variable.
 ### Hovering and view options
 
 Hovering a frontier entry or a tree node outlines its cell on the board, and hovering a
-board cell highlights its tree node and frontier entries. The tree and the frontier can be
+board cell highlights its tree node and frontier entries. Hovering a **tree node** also draws its
+branch – the shortest path from the source to that cell found so far – in cyan: in the
+tree and on the board, from the source to an arrow on the cell (it stays when the tooltip
+is hidden). The tree and the frontier can be
 hidden, and the tree layout changed, in the menu (*View*); without the frontier the tree
 uses the whole width of the panel. The browser remembers these choices.
 
