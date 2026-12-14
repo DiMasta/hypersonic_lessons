@@ -571,7 +571,7 @@
 
     // View options (menu → View), remembered by the browser
     const viewOptions = {
-        tree: true, frontier: true, treeLayout: 'vertical', indices: false, rewards: true, textScale: 1,
+        tree: true, frontier: true, treeLayout: 'vertical', indices: false, rewards: true, laser: true, textScale: 1,
         panel: 'tree',   // left panel: 'tree' (search tree) or 'code' (pseudo code with the debugger)
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
     };
@@ -623,6 +623,8 @@
         $('coords').value = viewOptions.coords;
         $('show-indices').checked = viewOptions.indices;
         $('show-rewards').checked = viewOptions.rewards;
+        $('show-laser').checked = viewOptions.laser;
+        canvas.style.cursor = viewOptions.laser ? 'none' : '';
         $('text-size').textContent = `${Math.round(viewOptions.textScale * 100)}%`;
         $('text-smaller').disabled = viewOptions.textScale <= TEXT_SCALE_MIN;
         $('text-larger').disabled = viewOptions.textScale >= TEXT_SCALE_MAX;
@@ -1484,7 +1486,14 @@
     }
 
     function savePng() {
-        canvas.toBlob((blob) => {
+        // the frame with the pen's drawings (not the laser)
+        const out = document.createElement('canvas');
+        out.width = 1920;
+        out.height = 1080;
+        const c = out.getContext('2d');
+        c.drawImage(canvas, 0, 0);
+        drawStrokes(c);
+        out.toBlob((blob) => {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             const step = codeMode() ? `_step${state.step}` : '';
@@ -1589,6 +1598,7 @@
         window.addEventListener('pointercancel', () => { draggedSlider = null; });
 
         canvas.addEventListener('mousemove', (e) => {
+            if (drawing()) return;
             const rect = canvas.getBoundingClientRect();
             const x = (e.clientX - rect.left) * (1920 / rect.width);
             const y = (e.clientY - rect.top) * (1080 / rect.height);
@@ -1607,7 +1617,7 @@
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
         // left click hides the tooltip, the Manhattan line and the lines to the boxes; the next one shows them
         canvas.addEventListener('click', (e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || penMoved) return;   // the end of a pen stroke
             tooltipEnabled = !tooltipEnabled;
             render();
         });
@@ -1636,6 +1646,7 @@
         });
 
         bindMenu();
+        bindInk();
 
         // Ctrl + mouse wheel (or a pinch on a touchpad): text size instead of the browser's zoom
         let wheelSum = 0;
@@ -1649,7 +1660,14 @@
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); return; }
+            if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'z' || e.key === 'Z')) {
+                const t = e.target;
+                if (t.tagName === 'INPUT' && t.type === 'text') return;   // undo in the link field
+                e.preventDefault();
+                undoInk();
+                return;
+            }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
                 e.preventDefault();   // instead of the browser's "Save page"
                 saveState();
@@ -1665,6 +1683,9 @@
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
             if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts (Ctrl+D, ...) alone
             if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
+            if (e.key === 'h' || e.key === 'H' || e.key === '?') { toggleHelp(); return; }
+            if (e.key === 'p' || e.key === 'P') { setLaser(!viewOptions.laser); return; }
+            if (e.key === 'c' || e.key === 'C') { clearInk(); return; }
             if (e.key === '+' || e.key === '=') { changeTextScale(0.1); return; }
             if (e.key === '-' || e.key === '_') { changeTextScale(-0.1); return; }
             if (e.key === '0') { changeTextScale(0); return; }
@@ -1809,6 +1830,185 @@
         tooltip.style.top = `${top}px`;
     }
 
+    // ---------------------------------------------------------------- laser pointer and pen
+    // A transparent canvas on top of everything (the windows too; it lets clicks through).
+    // Over the view the cursor is a laser pointer with a fading tail (P turns it off);
+    // dragging with the left button draws with a pen, with Shift held in straight lines
+    // (horizontal, vertical or diagonal, after the mouse's movement). The drawings stay
+    // until C clears them (Ctrl+Z takes back the last one) and are part of the saved PNG.
+    const ink = document.getElementById('ink');
+    const inkCtx = ink.getContext('2d');
+    const LASER_COLOR = '#ff2a2a';
+    const LASER_TAIL_MS = 350;       // how long the tail takes to fade
+    const PEN_COLOR = '#ff3df5';
+    const PEN_WIDTH = 7;
+    const strokes = [];              // [{points: [{x, y}], anchor}] in stage pixels
+    let pen = null;                  // the stroke being drawn
+    let laser = null;                // {x, y} while over the view, else null
+    let tail = [];                   // laser positions with their time: {x, y, t}
+    let inkFrame = 0;
+
+    function stagePoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: (e.clientX - rect.left) * (1920 / rect.width), y: (e.clientY - rect.top) * (1080 / rect.height) };
+    }
+
+    function strokePath(c, points) {
+        c.beginPath();
+        c.moveTo(points[0].x, points[0].y);
+        if (points.length === 1) c.lineTo(points[0].x + 0.01, points[0].y);
+        for (let k = 1; k < points.length; ++k) c.lineTo(points[k].x, points[k].y);
+    }
+
+    function drawStrokes(c) {
+        c.save();
+        c.strokeStyle = PEN_COLOR;
+        c.lineWidth = PEN_WIDTH;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.shadowColor = 'rgba(0, 0, 0, 0.6)';
+        c.shadowBlur = 4;
+        for (const stroke of strokes) {
+            strokePath(c, stroke.points);
+            c.stroke();
+        }
+        c.restore();
+    }
+
+    function drawInk() {
+        inkFrame = 0;
+        inkCtx.clearRect(0, 0, 1920, 1080);
+        drawStrokes(inkCtx);
+        const now = performance.now();
+        tail = tail.filter((p) => now - p.t < LASER_TAIL_MS);
+        if (viewOptions.laser && !pen) {
+            // the tail: a red line thinning and fading towards its end
+            inkCtx.save();
+            inkCtx.lineCap = 'round';
+            inkCtx.strokeStyle = LASER_COLOR;
+            for (let k = 1; k < tail.length; ++k) {
+                const life = 1 - (now - tail[k].t) / LASER_TAIL_MS;
+                inkCtx.globalAlpha = 0.85 * life;
+                inkCtx.lineWidth = 3 + 9 * life;
+                inkCtx.beginPath();
+                inkCtx.moveTo(tail[k - 1].x, tail[k - 1].y);
+                inkCtx.lineTo(tail[k].x, tail[k].y);
+                inkCtx.stroke();
+            }
+            inkCtx.restore();
+            if (laser) {
+                inkCtx.save();
+                inkCtx.shadowColor = LASER_COLOR;
+                inkCtx.shadowBlur = 18;
+                inkCtx.fillStyle = LASER_COLOR;
+                inkCtx.beginPath();
+                inkCtx.arc(laser.x, laser.y, 8, 0, 2 * Math.PI);
+                inkCtx.fill();
+                inkCtx.shadowBlur = 0;
+                inkCtx.fillStyle = '#ffd0d0';
+                inkCtx.beginPath();
+                inkCtx.arc(laser.x, laser.y, 3.5, 0, 2 * Math.PI);
+                inkCtx.fill();
+                inkCtx.restore();
+            }
+        }
+        if (tail.length) requestInk();   // until the tail has faded
+    }
+
+    function requestInk() {
+        if (!inkFrame) inkFrame = requestAnimationFrame(drawInk);
+    }
+
+    // With Shift the stroke goes straight from where Shift took effect (its anchor):
+    // horizontal, vertical or at 45°, whichever is closest to the mouse's movement.
+    function penTo(p, straight) {
+        const points = pen.points;
+        if (!straight) {
+            pen.anchor = null;
+            points.push(p);
+            return;
+        }
+        if (pen.anchor === null) pen.anchor = points.length - 1;
+        const a = points[pen.anchor];
+        const dx = p.x - a.x, dy = p.y - a.y;
+        const adx = Math.abs(dx), ady = Math.abs(dy);
+        let end;
+        if (adx > 2 * ady) end = { x: p.x, y: a.y };
+        else if (ady > 2 * adx) end = { x: a.x, y: p.y };
+        else {
+            const d = (adx + ady) / 2;
+            end = { x: a.x + Math.sign(dx) * d, y: a.y + Math.sign(dy) * d };
+        }
+        points.length = pen.anchor + 1;
+        points.push(end);
+    }
+
+    let penMoved = false;   // a drag draws; a plain click still toggles the tooltip
+    function bindInk() {
+        canvas.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            canvas.setPointerCapture(e.pointerId);
+            const p = stagePoint(e);
+            pen = { points: [p], anchor: null, start: p };
+            penMoved = false;
+            tail = [];
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            const p = stagePoint(e);
+            if (pen) {
+                if (!penMoved && Math.hypot(p.x - pen.start.x, p.y - pen.start.y) > 4) {
+                    penMoved = true;
+                    strokes.push(pen);
+                    if (hover) { hover = null; render(); }   // no tooltip while drawing
+                }
+                if (penMoved) penTo(p, e.shiftKey);
+            } else if (viewOptions.laser) {
+                tail.push({ ...p, t: performance.now() });
+            }
+            laser = p;
+            requestInk();
+        });
+        const endPen = () => {
+            pen = null;
+            requestInk();
+        };
+        canvas.addEventListener('pointerup', endPen);
+        canvas.addEventListener('pointercancel', endPen);
+        canvas.addEventListener('pointerleave', () => { laser = null; requestInk(); });
+        // Shift pressed or released mid-stroke straightens / frees the rest of it
+        const shift = (e) => {
+            if (e.key !== 'Shift' || !pen || !penMoved || !laser) return;
+            penTo(laser, e.type === 'keydown');
+            requestInk();
+        };
+        window.addEventListener('keydown', shift);
+        window.addEventListener('keyup', shift);
+    }
+
+    const drawing = () => !!pen && penMoved;
+
+    function clearInk() {
+        strokes.length = 0;
+        requestInk();
+    }
+
+    function undoInk() {
+        strokes.pop();
+        requestInk();
+    }
+
+    function setLaser(on) {
+        setViewOption('laser', on);   // the cursor follows in syncViewInputs
+        tail = [];
+        requestInk();
+    }
+
+    // ---------------------------------------------------------------- shortcuts popup (H)
+    function toggleHelp(open) {
+        const help = $('help');
+        help.hidden = open === undefined ? !help.hidden : !open;
+    }
+
     // ---------------------------------------------------------------- menu
     function toggleMenu(open) {
         const menu = $('menu');
@@ -1892,7 +2092,7 @@
         $('state-load').addEventListener('click', () => loadState($('state-select').value));
         $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
-        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices'], ['show-rewards', 'rewards']]) {
+        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices'], ['show-rewards', 'rewards'], ['show-laser', 'laser']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box

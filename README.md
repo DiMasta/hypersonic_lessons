@@ -114,8 +114,8 @@ uses the whole width of the panel. The browser remembers these choices.
     100 %; the frontier, the tree and the pseudo code grow with it as far as their room
     allows), tree layout vertical / horizontal (`L`);
   * *Playback* – speed in steps per second;
-  * *Export* – *Save PNG* downloads the current frame at 1920×1080 (without the
-    windows and the tooltip).
+  * *Export* – *Save PNG* downloads the current frame at 1920×1080, with the pen's
+    drawings (without the windows, the tooltip and the laser pointer).
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
@@ -124,6 +124,14 @@ uses the whole width of the panel. The browser remembers these choices.
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
   pseudo code, `X` coordinates
   order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
+  `H` (or `?`) opens a popup in the bottom right corner listing all the shortcuts.
+* **Presenting**: over the view the cursor is a **laser pointer**, a red dot with a fading
+  tail (`P` or *View → Laser pointer* turns it off). Dragging with the left mouse button
+  draws with a **pen** on top of everything; with `Shift` held the line goes straight –
+  horizontal, vertical or diagonal, whichever is closest to the mouse's movement
+  (pressing `Shift` in the middle of a stroke straightens the rest of it). The drawings
+  stay while you step through the replay; `Ctrl+Z` takes back the last one and `C` clears
+  them all. A click without dragging still toggles the tooltip.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;

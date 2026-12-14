@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=35">
+    <link rel="stylesheet" href="css/style.css?v=37">
 </head>
 <body>
     <div id="stage">
@@ -64,6 +64,10 @@
                 <div class="field">
                     <label for="show-indices">Cell indices</label>
                     <input type="checkbox" id="show-indices" title="Show the cell indices (I)">
+                </div>
+                <div class="field">
+                    <label for="show-laser">Laser pointer</label>
+                    <input type="checkbox" id="show-laser" title="The cursor over the view as a laser pointer (P)">
                 </div>
                 <div class="field">
                     <label for="show-rewards">Rewards</label>
@@ -150,10 +154,38 @@
                 </div>
             </div>
         </div>
+        <div id="help" hidden>
+            <div class="help-title">Shortcuts <span>H closes</span></div>
+            <div class="help-grid">
+                <div class="help-head">Steps</div>
+                <kbd>← →</kbd><span>previous / next iteration – in pseudo code line (also <kbd>A</kbd> <kbd>D</kbd>)</span>
+                <kbd>Shift ← →</kbd><span>previous / next iteration in pseudo code</span>
+                <kbd>↑ ↓</kbd><span>next / previous A* search (also <kbd>W</kbd> <kbd>S</kbd>)</span>
+                <kbd>Space</kbd><span>next turn (<kbd>Shift</kbd> previous; also <kbd>PgDn</kbd> <kbd>PgUp</kbd>)</span>
+                <div class="help-head">View</div>
+                <kbd>Ctrl D</kbd><span>search tree ↔ pseudo code</span>
+                <kbd>T F I O</kbd><span>tree / code, frontier, cell indices, rewards</span>
+                <kbd>X</kbd><span>coordinates (column, row) ↔ (row, column)</span>
+                <kbd>L</kbd><span>tree layout</span>
+                <kbd>+ − 0</kbd><span>text size (also <kbd>Ctrl</kbd> + wheel)</span>
+                <div class="help-head">Presenting</div>
+                <kbd>P</kbd><span>laser pointer on / off</span>
+                <kbd>Drag</kbd><span>draw with the pen (<kbd>Shift</kbd> straight line)</span>
+                <kbd>Ctrl Z</kbd><span>take back the last drawing</span>
+                <kbd>C</kbd><span>clear the drawings</span>
+                <kbd>Click</kbd><span>tooltip and lines on / off</span>
+                <div class="help-head">Windows</div>
+                <kbd>M</kbd><span>menu</span>
+                <kbd>`</kbd><span>steps window</span>
+                <kbd>Ctrl S</kbd><span>save the state (shared)</span>
+                <kbd>Esc</kbd><span>close the windows</span>
+            </div>
+        </div>
+        <canvas id="ink" width="1920" height="1080"></canvas>
     </div>
-    <script src="js/config.js?v=35"></script>
-    <script src="js/core.js?v=35"></script>
-    <script src="js/replay.js?v=35"></script>
-    <script src="js/app.js?v=35"></script>
+    <script src="js/config.js?v=37"></script>
+    <script src="js/core.js?v=37"></script>
+    <script src="js/replay.js?v=37"></script>
+    <script src="js/app.js?v=37"></script>
 </body>
 </html>
