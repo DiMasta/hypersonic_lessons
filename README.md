@@ -92,8 +92,8 @@ uses the whole width of the panel. The browser remembers these choices.
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
-  cell to the target is drawn as a red line. A left click hides the tooltip, the line
-  and the dashed lines to the boxes; the next click shows them again.
+  cell to the target is drawn as a red line. A right click hides the tooltip, the line
+  and the dashed lines to the boxes; the next one shows them again.
 * **Steps** window (faint slider icon in the top left corner, or `` ` ``): a slider with
   step buttons (⏮ ⏭) for the turn, the A* search and the A* iteration, plus a
   play / pause button (▶) for each:
@@ -132,7 +132,8 @@ uses the whole width of the panel. The browser remembers these choices.
   (pressing `Shift` in the middle of a stroke straightens the rest of it). The drawings
   stay while you step through the replay; `Ctrl+Z` undoes the last one, `Ctrl+Y` (or
   `Ctrl+Shift+Z`) redoes it, and `Delete` (or `C`) clears them all – a clear can be undone
-  too. A click without dragging still toggles the tooltip.
+  too. A left click without dragging draws a dot; the tooltip is toggled with the right
+  button.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;

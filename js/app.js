@@ -1615,9 +1615,10 @@
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
-        // left click hides the tooltip, the Manhattan line and the lines to the boxes; the next one shows them
-        canvas.addEventListener('click', (e) => {
-            if (e.button !== 0 || penMoved) return;   // the end of a pen stroke
+        // right click hides the tooltip, the Manhattan line and the lines to the boxes; the
+        // next one shows them (the left button is the pen's)
+        canvas.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
             tooltipEnabled = !tooltipEnabled;
             render();
         });
@@ -1835,7 +1836,7 @@
     // ---------------------------------------------------------------- laser pointer and pen
     // A transparent canvas on top of everything (the windows too; it lets clicks through).
     // Over the view the cursor is a laser pointer with a fading tail (P turns it off);
-    // dragging with the left button draws with a pen, with Shift held in straight lines
+    // the left button draws with a pen (a click: a dot), with Shift held in straight lines
     // (horizontal, vertical or diagonal, after the mouse's movement). The drawings stay
     // until C or Delete clears them (Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, a
     // clear included) and are part of the saved PNG.
@@ -1874,6 +1875,8 @@
         c.shadowColor = 'rgba(0, 0, 0, 0.6)';
         c.shadowBlur = 4;
         for (const stroke of strokes) {
+            // a click's dot is twice as wide as the line, to be seen from afar
+            c.lineWidth = stroke.points.length === 1 ? 2 * PEN_WIDTH : PEN_WIDTH;
             strokePath(c, stroke.points);
             c.stroke();
         }
@@ -1948,7 +1951,7 @@
         points.push(end);
     }
 
-    let penMoved = false;   // a drag draws; a plain click still toggles the tooltip
+    let penMoved = false;   // false until the pen moved: a plain click draws a dot
     function bindInk() {
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
@@ -1973,7 +1976,9 @@
             laser = p;
             requestInk();
         });
-        const endPen = () => {
+        const endPen = (e) => {
+            // a click without dragging leaves a dot
+            if (pen && !penMoved && e.type === 'pointerup') changeStrokes([...strokes, pen]);
             pen = null;
             requestInk();
         };
