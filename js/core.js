@@ -468,8 +468,8 @@
     /**
      * bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). The final state
      * also has keys[s]: step s is one the search-tree view stops at (the start, a push, a
-     * pop, marking it visited or skipping it, a neighbour turned down, the end), so it goes
-     * neighbour by neighbour.
+     * pop, marking it visited or skipping it, a neighbour looked at, then pushed or turned
+     * down, the end), so it goes neighbour by neighbour.
      */
     function bfsDebug(chars, source, target, stopAt = -1) {
         const visited = new Uint8Array(HEIGHT * WIDTH);
@@ -491,7 +491,7 @@
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
-            keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.SET_VISITED ||
+            keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.SET_VISITED || line === B.FOR ||
                 line === B.PUSH || line === B.FAIL || (line === B.IF_VISITED && info.result) ||
                 (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
             ++step;

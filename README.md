@@ -75,7 +75,8 @@ states.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board
   (`source`, `cur`, `n`: white while looked at, green when pushed, red when turned down):
   the search-tree view stops at the start, every push, every pop, marking the popped cell
-  visited (or skipping a copy of a visited one), every neighbour turned down and the end; the pseudo code at every line. `Shift` + arrows go iteration by
+  visited (or skipping a copy of a visited one), every neighbour looked at (`n` only
+  outlined), then pushed (orange, flying into the queue) or turned down (red), and the end; the pseudo code at every line. `Shift` + arrows go iteration by
   iteration in both. The outlines (in A*'s pseudo code too) are drawn under the depths,
   arrows, players, names, cell indices and timers.
 
@@ -164,7 +165,8 @@ uses the whole width of the panel. The browser remembers these choices.
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
   pseudo code, `X` coordinates
   order; in pseudo-code mode `←`/`→` step one line, with `Shift` one iteration.
-  `H` (or `?`) opens a popup in the bottom right corner listing all the shortcuts.
+  `H` (or `?`) opens a popup in the bottom right corner listing all the shortcuts. The letter shortcuts work
+  with any keyboard layout (a Cyrillic one too): they follow the keys' places on an English layout.
 * **Presenting**: over the view the cursor is a **laser pointer**, a red dot with a fading
   tail (`P` or *View → Laser pointer* turns it off). Dragging with the left mouse button
   draws with a **pen** on top of everything; with `Shift` held the line goes straight –

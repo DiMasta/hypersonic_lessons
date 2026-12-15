@@ -1945,6 +1945,25 @@
     }
 
     // ---------------------------------------------------------------- input
+    // The key pressed, for the shortcuts: e.key, except when the keyboard layout gives a
+    // character that is not ASCII (Cyrillic, …): then the key at that place on an English
+    // layout (e.code), so the shortcuts work whatever the layout.
+    const CODE_KEYS = {
+        Minus: ['-', '_'], Equal: ['=', '+'], Backquote: ['`', '~'], Slash: ['/', '?'],
+        BracketLeft: ['[', '{'], BracketRight: [']', '}'], Semicolon: [';', ':'], Quote: ["'", '"'],
+        Comma: [',', '<'], Period: ['.', '>'], Backslash: ['\\', '|'],
+    };
+    function layoutKey(e) {
+        const k = e.key || '';
+        if (k.length !== 1 || k.charCodeAt(0) < 128) return k;
+        const code = e.code || '';
+        const letter = /^Key([A-Z])$/.exec(code);
+        if (letter) return e.shiftKey ? letter[1] : letter[1].toLowerCase();
+        if (/^Digit\d$/.test(code)) return code.slice(5);
+        if (CODE_KEYS[code]) return CODE_KEYS[code][e.shiftKey ? 1 : 0];
+        return k;
+    }
+
     function bindControls() {
         document.querySelectorAll('[data-play]').forEach((b) => { b.dataset.title = b.title; });
         updateSpeedLabel();
@@ -2029,16 +2048,17 @@
         }, { passive: false });
 
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
+            const ek = layoutKey(e);   // the key as on an English layout
+            if (ek === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
             // F1, F2, …: the algorithm (instead of the browser's help on F1)
-            const algo = Object.keys(ALGOS).find((a) => ALGOS[a].key === e.key);
+            const algo = Object.keys(ALGOS).find((a) => ALGOS[a].key === ek);
             if (algo && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
                 e.preventDefault();
                 setAlgo(algo);
                 return;
             }
             // Ctrl+Z undoes a drawing, Ctrl+Y (or Ctrl+Shift+Z) redoes it
-            const lower = e.key.toLowerCase();
+            const lower = ek.toLowerCase();
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (lower === 'z' || lower === 'y')) {
                 const t = e.target;
                 if (t.tagName === 'INPUT' && t.type === 'text') return;   // undo in the link field
@@ -2046,7 +2066,7 @@
                 if (lower === 'y' || e.shiftKey) redoInk(); else undoInk();
                 return;
             }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (ek === 'c' || ek === 'C')) {
                 const t = e.target;
                 const typing = t.tagName === 'INPUT' && t.type === 'text';
                 const selected = String(window.getSelection ? window.getSelection() : '');
@@ -2055,12 +2075,12 @@
                 copyFrame();
                 return;
             }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (ek === 's' || ek === 'S')) {
                 e.preventDefault();   // instead of the browser's "Save page"
                 saveState();
                 return;
             }
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'd' || e.key === 'D')) {
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && (ek === 'd' || ek === 'D')) {
                 e.preventDefault();   // instead of the browser's "Bookmark page"
                 setPanel(codeMode() ? 'tree' : 'code');
                 return;
@@ -2069,34 +2089,34 @@
             const t = e.target;
             if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return;
             if (e.ctrlKey || e.metaKey || e.altKey) return;   // leave browser shortcuts (Ctrl+D, ...) alone
-            if (e.key === 'm' || e.key === 'M') { toggleMenu(); return; }
-            if (e.key === 'h' || e.key === 'H' || e.key === '?') { toggleHelp(); return; }
-            if (e.key === 'p' || e.key === 'P') { setLaser(!viewOptions.laser); return; }
-            if (e.key === 'c' || e.key === 'C' || e.key === 'Delete') { clearInk(); return; }
-            if (e.key === '+' || e.key === '=') { changeTextScale(0.1); return; }
-            if (e.key === '-' || e.key === '_') { changeTextScale(-0.1); return; }
-            if (e.key === '0') { changeTextScale(0); return; }
-            if (e.key === '`') { toggleSteps(); return; }
-            if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
-            if ('fFqQ'.includes(e.key)) { toggleFrontier(); return; }
-            if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
-            if (e.key === 'o' || e.key === 'O') { setViewOption('rewards', !viewOptions.rewards); return; }
-            if (e.key === 'l' || e.key === 'L') {
+            if (ek === 'm' || ek === 'M') { toggleMenu(); return; }
+            if (ek === 'h' || ek === 'H' || ek === '?') { toggleHelp(); return; }
+            if (ek === 'p' || ek === 'P') { setLaser(!viewOptions.laser); return; }
+            if (ek === 'c' || ek === 'C' || ek === 'Delete') { clearInk(); return; }
+            if (ek === '+' || ek === '=') { changeTextScale(0.1); return; }
+            if (ek === '-' || ek === '_') { changeTextScale(-0.1); return; }
+            if (ek === '0') { changeTextScale(0); return; }
+            if (ek === '`') { toggleSteps(); return; }
+            if (ek === 't' || ek === 'T') { setViewOption('tree', !viewOptions.tree); return; }
+            if ('fFqQ'.includes(ek)) { toggleFrontier(); return; }
+            if (ek === 'i' || ek === 'I') { setViewOption('indices', !viewOptions.indices); return; }
+            if (ek === 'o' || ek === 'O') { setViewOption('rewards', !viewOptions.rewards); return; }
+            if (ek === 'l' || ek === 'L') {
                 setViewOption('treeLayout', viewOptions.treeLayout === 'horizontal' ? 'vertical' : 'horizontal');
                 return;
             }
-            if (e.key === 'x' || e.key === 'X') { setViewOption('coords', viewOptions.coords === 'rc' ? 'xy' : 'rc'); return; }
+            if (ek === 'x' || ek === 'X') { setViewOption('coords', viewOptions.coords === 'rc' ? 'xy' : 'rc'); return; }
             let action = null;
-            const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;   // W A S D = the arrows
+            const key = ek.length === 1 ? ek.toLowerCase() : ek;   // W A S D = the arrows
             // pseudo code: the arrows step line by line, with Shift iteration by iteration
             const lineSteps = usesSteps() && !e.shiftKey;
             if (key === 'ArrowRight' || key === 'd') action = lineSteps ? 'next-step' : 'next-iter';
             else if (key === 'ArrowLeft' || key === 'a') action = lineSteps ? 'prev-step' : 'prev-iter';
             else if (key === 'ArrowUp' || key === 'w') action = 'next-run';
             else if (key === 'ArrowDown' || key === 's') action = 'prev-run';
-            else if (e.key === ' ') action = e.shiftKey ? 'prev-turn' : 'next-turn';
-            else if (e.key === 'PageDown') action = 'next-turn';
-            else if (e.key === 'PageUp') action = 'prev-turn';
+            else if (ek === ' ') action = e.shiftKey ? 'prev-turn' : 'next-turn';
+            else if (ek === 'PageDown') action = 'next-turn';
+            else if (ek === 'PageUp') action = 'prev-turn';
             if (!action) return;
             e.preventDefault();
             stop();
