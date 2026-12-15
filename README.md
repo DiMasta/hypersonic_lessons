@@ -64,7 +64,8 @@ states.
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search
-  starts with the queue empty, so the source is the first cell to fly in. The pseudo code
+  starts with the queue empty, so the source is the first cell to fly in; a popped cell
+  flies from the front of the queue back to its cell, the new `cur`. The pseudo code
   is BFS's own.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board
   (`source`, `cur`, `n`: white while looked at, green when pushed, red when turned down):
@@ -153,7 +154,7 @@ uses the whole width of the panel. The browser remembers these choices.
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
-  `` ` `` Steps window, `Ctrl+S` save the current state, `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
+  `` ` `` Steps window, `Ctrl+S` save the current state, `Ctrl+C` copy the view as an image (like *Save PNG*, with the drawings; to paste into slides), `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
   tree / the frontier / the cell indices / the rewards (power-ups), `L` switches the tree layout, `+` / `-` larger /
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
   pseudo code, `X` coordinates
@@ -166,7 +167,7 @@ uses the whole width of the panel. The browser remembers these choices.
   (pressing `Shift` in the middle of a stroke straightens the rest of it). The drawings
   stay while you step through the replay; `Ctrl+Z` undoes the last one, `Ctrl+Y` (or
   `Ctrl+Shift+Z`) redoes it, and `Delete` (or `C`) clears them all – a clear can be undone
-  too. A left click without dragging draws a dot; the tooltip is toggled with the right
+  too. A left click without dragging draws a dot (not the click that brings the browser window back into focus); the tooltip is toggled with the right
   button.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).

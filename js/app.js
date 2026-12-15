@@ -1580,28 +1580,39 @@
 
     // ---------------------------------------------------------------- frontier animation
     // BFS: a cell pushed into the frontier flies from the board to its place at the end of
-    // the queue (when the frontier is shown). Its place waits for it, outlined; stepping
+    // the queue (when the frontier is shown), and a popped one from the front of the queue
+    // back to its cell, the new cur. A pushed cell's place waits for it, outlined; stepping
     // back, or jumping further than one iteration, shows the queue as it is, unanimated.
     const FLY_MS = 550;
-    let flights = [];      // {row, col, order, start, dur}
-    let flyPrev = null;    // {key, pushes}: the search and its push count last drawn
+    let flights = [];      // {pop, row, col, order, from, start, dur}; from: where a popped entry was
+    let flyPrev = null;    // {key, pushes, pops}: the search and its counts last drawn
     let flyFrame = 0;
+    let lastFront = null;  // the front entry of the queue last drawn (the next to be popped)
 
-    const isFlying = (e) => flights.some((f) => f.order === e.order && performance.now() < f.start + f.dur);
-    const flying = () => flights.some((f) => performance.now() < f.start + f.dur);
+    const isFlying = (e) => flights.some((f) => !f.pop && f.order === e.order && performance.now() < f.start + f.dur);
+    const flying = () => flights.some((f) => !f.pop && performance.now() < f.start + f.dur);
 
     function trackPushes(snapshot) {
         const key = `${replayId}-${myId}-${viewOptions.algo}-${viewOptions.panel}-${state.turn}-${state.run}`;
         const pushes = snapshot && snapshot.pushes !== undefined ? snapshot.pushes : 0;
+        const pops = snapshot ? snapshot.iterations : 0;
         const prev = flyPrev;
-        flyPrev = { key, pushes };
-        if (!prev || prev.key !== key || pushes < prev.pushes) { flights = []; return; }
-        if (pushes === prev.pushes || !isBfs() || !frontierOn() || pushes - prev.pushes > 4) return;
+        const front = lastFront;
+        flyPrev = { key, pushes, pops };
+        if (!prev || prev.key !== key || pushes < prev.pushes || pops < prev.pops) { flights = []; return; }
+        if (!isBfs() || !frontierOn()) return;
         // while playing, done before the next step
         const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
         const now = performance.now();
+        let start = now;
+        const popped = snapshot.vars && snapshot.vars.cur;
+        if (pops === prev.pops + 1 && popped && front) {
+            flights.push({ pop: true, row: popped.row, col: popped.col, from: front, start, dur });
+            start += dur * 0.6;
+        }
+        if (pushes === prev.pushes || pushes - prev.pushes > 4) return;
         snapshot.frontier.filter((e) => e.order >= prev.pushes).forEach((e, k) => {
-            flights.push({ row: e.row, col: e.col, order: e.order, start: now + k * dur * 0.25, dur });
+            flights.push({ row: e.row, col: e.col, order: e.order, start: start + k * dur * 0.25, dur });
         });
     }
 
@@ -1625,11 +1636,13 @@
         for (const f of flights) {
             const p = (now - f.start) / f.dur;
             if (p < 0) continue;
-            const slot = hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
+            const cell = { x: cellX(f.col) + 6, y: cellY(f.row) + CELL / 2 - 26, w: CELL - 12, h: 52 };
+            const slot = f.pop ? cell : hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
             if (!slot) continue;
             const e = ease(Math.min(1, p));
-            // from the board cell to the queue, shrinking into the entry
-            const from = { x: cellX(f.col) + 6, y: cellY(f.row) + CELL / 2 - 26, w: CELL - 12, h: 52 };
+            // pushed: from the board cell to the queue, shrinking into the entry;
+            // popped: from the front of the queue back to the cell
+            const from = f.pop ? f.from : cell;
             const x = from.x + (slot.x - from.x) * e, y = from.y + (slot.y - from.y) * e;
             const w = from.w + (slot.w - from.w) * e, h = from.h + (slot.h - from.h) * e;
             ctx.save();
@@ -1685,6 +1698,8 @@
             else if (!isBfs()) drawTree(snapshot, view.target);   // BFS keeps no parents: no tree
         }
         if (frontierOn() && !codeMode()) drawFrontier(snapshot);
+        const front = hitboxes.find((b) => b.order !== undefined);
+        lastFront = front ? { x: front.x, y: front.y, w: front.w, h: front.h } : null;
         drawFlights();
         if (hover && hover.fromPanel) drawCellHighlight(hover);
         // the Manhattan line is shown and hidden together with the tooltip (right click);
@@ -1752,15 +1767,31 @@
         });
     }
 
-    function savePng() {
-        // the frame with the pen's drawings (not the laser)
+    // the frame with the pen's drawings (not the laser)
+    function frameCanvas() {
         const out = document.createElement('canvas');
         out.width = 1920;
         out.height = 1080;
         const c = out.getContext('2d');
         c.drawImage(canvas, 0, 0);
         drawStrokes(c);
-        out.toBlob((blob) => {
+        return out;
+    }
+
+    // Ctrl+C: the frame (as the saved PNG) to the clipboard, to paste into slides
+    function copyFrame() {
+        if (!navigator.clipboard || !window.ClipboardItem) {
+            showToast('This browser cannot copy images (Save PNG in the menu instead)');
+            return;
+        }
+        const blob = new Promise((resolve) => frameCanvas().toBlob(resolve, 'image/png'));
+        navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+            .then(() => showToast('Copied the view to the clipboard'))
+            .catch((err) => showToast(`Could not copy the view: ${err.message}`));
+    }
+
+    function savePng() {
+        frameCanvas().toBlob((blob) => {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             const step = usesSteps() ? `_step${state.step}` : '';
@@ -1943,6 +1974,15 @@
                 if (t.tagName === 'INPUT' && t.type === 'text') return;   // undo in the link field
                 e.preventDefault();
                 if (lower === 'y' || e.shiftKey) redoInk(); else undoInk();
+                return;
+            }
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+                const t = e.target;
+                const typing = t.tagName === 'INPUT' && t.type === 'text';
+                const selected = String(window.getSelection ? window.getSelection() : '');
+                if (typing || selected) return;   // copying text stays the browser's
+                e.preventDefault();
+                copyFrame();
                 return;
             }
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S')) {
@@ -2233,8 +2273,12 @@
 
     let penMoved = false;   // false until the pen moved: a plain click draws a dot
     function bindInk() {
+        // the click that brings the window back into focus draws nothing
+        let focusedAt = -Infinity;
+        window.addEventListener('focus', () => { focusedAt = performance.now(); });
         canvas.addEventListener('pointerdown', (e) => {
             if (e.button !== 0) return;
+            if (!document.hasFocus() || performance.now() - focusedAt < 300) return;
             canvas.setPointerCapture(e.pointerId);
             const p = stagePoint(e);
             pen = { points: [p], anchor: null, start: p };
