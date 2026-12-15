@@ -196,8 +196,12 @@
     }
 
     // Pseudo-code mode: every line the search executes is a step (state.step); state.iter
-    // follows it as the number of pops done. In tree mode state.iter is the position.
+    // follows it as the number of pops done. In tree mode state.iter is the position –
+    // except in BFS, where both views go step by step: the search-tree view only stops at
+    // its key steps (keys: a push, a pop, a neighbour turned down), neighbour by neighbour.
     const codeMode = () => viewOptions.panel === 'code';
+    const usesSteps = () => codeMode() || isBfs();
+    const keyStepsOnly = () => isBfs() && !codeMode();
     const debugCache = new Map();   // "turn-search" -> { total steps, step of each while check }
     function debugRun(t, r) {
         const run = runOf(t, r);
@@ -207,7 +211,7 @@
             if (debugCache.size > 300) debugCache.clear();
             const info = turnInfo(t);
             const full = (isBfs() ? HSCore.bfsDebug : HSCore.aStarDebug)(info.chars, info.player, run.target);
-            debugCache.set(key, { total: full.total, iterStarts: full.iterStarts });
+            debugCache.set(key, { total: full.total, iterStarts: full.iterStarts, keys: full.keys || null });
         }
         return debugCache.get(key);
     }
@@ -226,7 +230,7 @@
         if (!d) return 0;
         return k < lastIter(t, r) ? d.iterStarts[k] : d.total - 1;
     }
-    const syncIter = () => { if (codeMode()) state.iter = iterOfStep(state.turn, state.run, state.step); };
+    const syncIter = () => { if (usesSteps()) state.iter = iterOfStep(state.turn, state.run, state.step); };
 
     function clearCaches() {
         turnCache.clear();
@@ -254,7 +258,7 @@
 
     // next A* iteration; in pseudo-code mode the next while check
     function nextIter() {
-        if (codeMode()) {
+        if (usesSteps()) {
             const d = debugRun(state.turn, state.run);
             const next = d ? d.iterStarts.find((s) => s > state.step) : undefined;
             if (next !== undefined) state.step = next;
@@ -268,7 +272,7 @@
     }
 
     function prevIter() {
-        if (codeMode()) {
+        if (usesSteps()) {
             const d = debugRun(state.turn, state.run);
             if (!d || state.step === 0) { goPrevRunEnd(); return; }
             let prev = 0;
@@ -281,14 +285,29 @@
         goPrevRunEnd();
     }
 
-    // next / previous pseudo-code line
+    // next / previous pseudo-code line (BFS search-tree view: key step)
     function nextStep() {
-        if (state.step < lastStep(state.turn, state.run)) { state.step++; syncIter(); return; }
+        const last = lastStep(state.turn, state.run);
+        if (state.step < last) {
+            const d = keyStepsOnly() ? debugRun(state.turn, state.run) : null;
+            let s = state.step + 1;
+            if (d && d.keys) while (s < last && !d.keys[s]) ++s;
+            state.step = s;
+            syncIter();
+            return;
+        }
         goNextRun();
     }
 
     function prevStep() {
-        if (state.step > 0) { state.step--; syncIter(); return; }
+        if (state.step > 0) {
+            const d = keyStepsOnly() ? debugRun(state.turn, state.run) : null;
+            let s = state.step - 1;
+            if (d && d.keys) while (s > 0 && !d.keys[s]) --s;
+            state.step = s;
+            syncIter();
+            return;
+        }
         goPrevRunEnd();
     }
 
@@ -297,7 +316,7 @@
     }
 
     function prevRun() {
-        if (codeMode() ? state.step > 0 : state.iter > 0) { state.iter = 0; state.step = 0; return; }
+        if (usesSteps() ? state.step > 0 : state.iter > 0) { state.iter = 0; state.step = 0; return; }
         if (state.run > 0) setRun(state.turn, state.run - 1, false);
         else if (state.turn > 0) setRun(state.turn - 1, runCount(state.turn - 1), false);
     }
@@ -335,6 +354,7 @@
     // Search tree <-> pseudo code, staying at the same point of the search
     function setPanel(mode) {
         if (mode === viewOptions.panel) return;
+        if (isBfs()) { setViewOption('panel', mode); return; }   // both views go by state.step
         if (mode === 'code') state.step = stepOfIter(state.turn, state.run, state.iter);
         else state.iter = iterOfStep(state.turn, state.run, state.step);
         setViewOption('panel', mode);
@@ -527,6 +547,10 @@
             if (tooltipEnabled) drawBoxLines(target, targetBoxes);
         }
 
+        // cur, n, … of the search: under everything drawn on the cells (depths, arrows,
+        // players, names, indices, timers)
+        if ((codeMode() || isBfs()) && snapshot && snapshot.line !== undefined) drawDebugMarks(snapshot);
+
         // Depth of every cell the search has reached (frontier, visited, path)
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -572,8 +596,6 @@
             ctx.font = `bold ${ts(22)}px ${FONT}`;
             ctx.fillText(String(timer), bx, by + 1);
         }
-
-        if (codeMode() && snapshot) drawDebugMarks(snapshot);
 
         // at most as large as the frame is wide
         const frameSize = Math.min(ts(26), 40);
@@ -814,13 +836,16 @@
         const entries = snapshot ? snapshot.frontier : [];
         const top = box.y + 64;
         const avail = box.y + box.h - top;
-        if (!entries.length) {
+        // BFS: the queue ends with an empty place, dashed, that the next push fills
+        const tail = queue && !!snapshot;
+        if (!entries.length && !tail) {
             panelText('empty', box.x + 26, top + 18, 20, 'rgba(255, 255, 255, 0.5)');
             return;
         }
-        const rowH = Math.max(22, Math.min(40, Math.floor(avail / entries.length)));
+        const places = entries.length + (tail ? 1 : 0);
+        const rowH = Math.max(22, Math.min(40, Math.floor(avail / places)));
         const fits = Math.floor(avail / rowH);
-        const shown = entries.length > fits ? fits - 1 : entries.length;
+        const shown = places > fits ? fits - 1 : entries.length;
         const size = Math.round(Math.min(24, rowH * 0.62));
         for (let k = 0; k < shown; ++k) {
             const e = entries[k];
@@ -880,6 +905,8 @@
             panelText(more, box.x + 30, y + rowH / 2, size, 'rgba(255, 255, 255, 0.7)');
             // where an entry pushed out of sight flies to
             hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h: rowH - 4, slot: true, more: true });
+        } else if (tail && !flying()) {   // while a cell flies in, its place is the empty one
+            drawSlot(box.x + 22.5, top + rowH * shown + 0.5, box.w - 23, rowH - 5);
         }
     }
 
@@ -1120,7 +1147,7 @@
 
     // the cell just pushed into the frontier (outlined there)
     function isPushed(snapshot, e) {
-        if (!codeMode() || !snapshot || !snapshot.info || !snapshot.info.pushed || e.outdated) return false;
+        if (!usesSteps() || !snapshot || !snapshot.info || !snapshot.info.pushed || e.outdated) return false;
         if (isBfs()) return (snapshot.line === B.PUSH || snapshot.line === B.PUSH_SOURCE) && e.order === snapshot.info.order;
         if (snapshot.line !== L.PUSH && snapshot.line !== L.PUSH_SOURCE) return false;
         const p = snapshot.info.pushed;
@@ -1219,12 +1246,12 @@
     // outlined in green. At most `maxLines` lines; returns the lines used.
     function drawWatchFrontier(snap, x, y, w, lineH, font, maxLines) {
         const entries = snap.frontier;
-        if (!entries.length) {
+        const queue = isBfs();   // no priorities; ends with an empty place for the next push
+        if (!entries.length && !queue) {
             panelText('empty', x, y + lineH / 2, font, 'rgba(255, 255, 255, 0.5)');
             return 1;
         }
         const chipH = lineH - 6, pad = 6, gap = 8, arrowW = 14;
-        const queue = isBfs();   // no priorities
         const chip = (e) => {
             const label = cellText(e);
             const lw = textWidth(label, font, 'bold');
@@ -1280,6 +1307,15 @@
                 ctx.fillRect(cx + pad - 2, cy - 1, c.lw + 4, 2);
             }
             cx += c.w + gap;
+        }
+        if (queue && !flying()) {   // the empty place at the end (while a cell flies in, its own)
+            const tw = pad + textWidth(cellText({ row: 10, col: 10 }), font, 'bold') + pad;
+            if (cx + tw > x + w && cx > x + arrowW) {
+                if (line + 1 >= maxLines) return maxLines;
+                line++;
+                cx = x + arrowW;
+            }
+            drawSlot(cx, y + line * lineH + 3, tw, chipH);
         }
         return line + 1;
     }
@@ -1552,6 +1588,7 @@
     let flyFrame = 0;
 
     const isFlying = (e) => flights.some((f) => f.order === e.order && performance.now() < f.start + f.dur);
+    const flying = () => flights.some((f) => performance.now() < f.start + f.dur);
 
     function trackPushes(snapshot) {
         const key = `${replayId}-${myId}-${viewOptions.algo}-${viewOptions.panel}-${state.turn}-${state.run}`;
@@ -1603,7 +1640,8 @@
             ctx.roundRect(x, y, w, h, 6);
             ctx.fill();
             ctx.restore();
-            const label = cellText(f);
+            // named like the entry it becomes (the queue panel names cells by index when shown)
+            const label = codeMode() ? cellText(f) : nodeLabel(f.row, f.col);
             const size = Math.min(h * 0.6, 28);
             panelText(label, x + w / 2, y + h / 2 + 1, size, '#1b1f27', 'bold', 'center', w - 8);
         }
@@ -1620,10 +1658,10 @@
         let snapshot = null;
         let best = null;
         if (run) {
-            const finished = codeMode()
+            const finished = usesSteps()
                 ? state.step >= lastStep(state.turn, state.run)
                 : state.iter === lastIter(state.turn, state.run);
-            snapshot = codeMode()
+            snapshot = usesSteps()
                 ? (isBfs() ? HSCore.bfsDebug : HSCore.aStarDebug)(info.chars, info.player, run.target, state.step)
                 : (isBfs() ? HSCore.bfs : HSCore.aStar)(info.chars, info.player, run.target, state.iter);
             // Best target known at this step: after the previous searches, plus the
@@ -1688,13 +1726,14 @@
         setSlider($('run-slider'), 0, runs, state.run);
         setSlider($('iter-slider'), 0, iters, state.iter);
         const steps = lastStep(state.turn, state.run);
-        $('step-group').hidden = !codeMode();
+        $('step-group').hidden = !usesSteps();
+        $('step-head').textContent = codeMode() ? 'Pseudo-code line' : 'Step';
         $('step-value').textContent = state.run > 0 ? `${state.step} / ${steps}` : '–';
         setSlider($('step-slider'), 0, steps, state.step);
 
         const atStart = state.turn === 0 && state.run === 0 && state.iter === 0 && state.step === 0;
         const atEnd = state.turn === lastTurn() && state.run >= runs && state.iter >= iters &&
-            (!codeMode() || state.step >= lastStep(state.turn, state.run));
+            (!usesSteps() || state.step >= lastStep(state.turn, state.run));
         document.querySelector('[data-action="prev-turn"]').disabled = state.turn === 0;
         document.querySelector('[data-action="next-turn"]').disabled = state.turn === lastTurn();
         document.querySelector('[data-action="prev-run"]').disabled = atStart;
@@ -1724,7 +1763,7 @@
         out.toBlob((blob) => {
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            const step = codeMode() ? `_step${state.step}` : '';
+            const step = usesSteps() ? `_step${state.step}` : '';
             a.download = `hypersonic_${replay.gameId}_${viewOptions.algo}_turn${state.turn + 1}_search${state.run}_iter${state.iter}${step}.png`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1753,7 +1792,7 @@
         } else if (playback.mode === 'iter') {
             nextIter();
         } else if (playback.mode === 'run') {
-            const finished = codeMode()
+            const finished = usesSteps()
                 ? state.step >= lastStep(state.turn, state.run)
                 : state.iter >= lastIter(state.turn, state.run);
             if (finished) nextRun();
@@ -1940,7 +1979,7 @@
             let action = null;
             const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;   // W A S D = the arrows
             // pseudo code: the arrows step line by line, with Shift iteration by iteration
-            const lineSteps = codeMode() && !e.shiftKey;
+            const lineSteps = usesSteps() && !e.shiftKey;
             if (key === 'ArrowRight' || key === 'd') action = lineSteps ? 'next-step' : 'next-iter';
             else if (key === 'ArrowLeft' || key === 'a') action = lineSteps ? 'prev-step' : 'prev-iter';
             else if (key === 'ArrowUp' || key === 'w') action = 'next-run';
@@ -1982,7 +2021,7 @@
             if (myId) params.set('player', String(myId)); else params.delete('player');
             if (viewOptions.algo !== 'astar') params.set('algo', viewOptions.algo); else params.delete('algo');
             const search = params.toString();
-            const step = codeMode() ? `-${state.step}` : '';
+            const step = usesSteps() ? `-${state.step}` : '';
             history.replaceState(null, '',
                 `${search ? '?' + search : location.pathname}#${state.turn + 1}-${state.run}-${state.iter}${step}`);
         }, 300);
@@ -2539,7 +2578,7 @@
     }
 
     const stepText = (s) => `${(ALGOS[s.view && s.view.algo] || ALGOS.astar).name} · turn ${s.turn + 1} · search ${s.run} · iteration ${s.iter}` +
-        (s.view && s.view.panel === 'code' && s.step !== undefined ? ` · line step ${s.step}` : '');
+        (s.view && (s.view.panel === 'code' || s.view.algo === 'bfs') && s.step !== undefined ? ` · step ${s.step}` : '');
 
     // every state in the list: key 's<id>' (shared) or 'l<number>' (this browser only)
     function allStates() {

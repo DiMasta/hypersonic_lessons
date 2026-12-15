@@ -61,9 +61,17 @@ states.
   in the queue). There is no depth, priority, parent or path: no search tree, no depths
   on the board, no Manhattan line, and the tooltip keeps only the boxes in range and the
   visited flag. The frontier is hidden on every switch to BFS (`F` shows it, apart from
-  A*'s setting): shown, it is the queue, popped from the top, and every cell pushed into
-  it flies from the board to its place at the end of the queue (in the pseudo code, to
-  the end of the `frontier` variable). The pseudo code is BFS's own.
+  A*'s setting): shown, it is the queue, popped from the top, ending with an empty
+  dashed place; every cell pushed flies from the board into that place (in the pseudo
+  code, the end of the `frontier` variable), and a new empty place follows it. The search
+  starts with the queue empty, so the source is the first cell to fly in. The pseudo code
+  is BFS's own.
+* In BFS both views go **neighbour by neighbour** with the cells outlined on the board
+  (`source`, `cur`, `n`: white while looked at, green when pushed, red when turned down):
+  the search-tree view stops at the start, every push, every pop, every neighbour turned
+  down and the end; the pseudo code at every line. `Shift` + arrows go iteration by
+  iteration in both. The outlines (in A*'s pseudo code too) are drawn under the depths,
+  arrows, players, names, cell indices and timers.
 
 ### Pseudo-code mode (debugger)
 

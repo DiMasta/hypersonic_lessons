@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=44">
+    <link rel="stylesheet" href="css/style.css?v=45">
 </head>
 <body>
     <div id="stage">
@@ -151,7 +151,7 @@
                     </div>
                 </div>
                 <div class="group" id="step-group" hidden>
-                    <div class="head"><span>Pseudo-code line</span><span class="value" id="step-value"></span></div>
+                    <div class="head"><span id="step-head">Pseudo-code line</span><span class="value" id="step-value"></span></div>
                     <div class="row">
                         <button data-action="prev-step" title="Previous line (Left / A; Shift: previous iteration)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                         <input type="range" id="step-slider" min="0" max="0" value="0" title="Line step">
@@ -165,8 +165,8 @@
             <div class="help-title">Shortcuts <span>H closes</span></div>
             <div class="help-grid">
                 <div class="help-head">Steps</div>
-                <kbd>← →</kbd><span>previous / next iteration – in pseudo code line (also <kbd>A</kbd> <kbd>D</kbd>)</span>
-                <kbd>Shift ← →</kbd><span>previous / next iteration in pseudo code</span>
+                <kbd>← →</kbd><span>previous / next iteration – in pseudo code line, in BFS step (also <kbd>A</kbd> <kbd>D</kbd>)</span>
+                <kbd>Shift ← →</kbd><span>previous / next iteration in pseudo code and BFS</span>
                 <kbd>↑ ↓</kbd><span>next / previous A* search (also <kbd>W</kbd> <kbd>S</kbd>)</span>
                 <kbd>Space</kbd><span>next turn (<kbd>Shift</kbd> previous; also <kbd>PgDn</kbd> <kbd>PgUp</kbd>)</span>
                 <div class="help-head">Algorithm (the search starts again)</div>
@@ -194,9 +194,9 @@
         </div>
         <canvas id="ink" width="1920" height="1080"></canvas>
     </div>
-    <script src="js/config.js?v=44"></script>
-    <script src="js/core.js?v=44"></script>
-    <script src="js/replay.js?v=44"></script>
-    <script src="js/app.js?v=44"></script>
+    <script src="js/config.js?v=45"></script>
+    <script src="js/core.js?v=45"></script>
+    <script src="js/replay.js?v=45"></script>
+    <script src="js/app.js?v=45"></script>
 </body>
 </html>

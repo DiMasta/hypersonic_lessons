@@ -460,7 +460,11 @@
         return snapshot(true);
     }
 
-    /** bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). */
+    /**
+     * bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). The final state
+     * also has keys[s]: step s is one the search-tree view stops at (the start, a push, a
+     * pop, a neighbour turned down, the end), so it goes neighbour by neighbour.
+     */
     function bfsDebug(chars, source, target, stopAt = -1) {
         const visited = new Uint8Array(HEIGHT * WIDTH);
         const idx = (r, c) => r * WIDTH + c;
@@ -468,6 +472,7 @@
         const B = BFS_LINE;
         const queue = [];
         const iterStarts = [];
+        const keys = [];
         const vars = {};
         let head = 0;
         let pushCount = 0;
@@ -480,6 +485,8 @@
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
+            keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.PUSH ||
+                line === B.FAIL || (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
             ++step;
             return result !== null;
         };
@@ -534,7 +541,7 @@
             ? snapshot(B.IF_TARGET, { result: true })
             : snapshot(B.FAIL, { result: false });
         last.step = step - 1;
-        return { ...last, total: step, iterStarts, final: true };
+        return { ...last, total: step, iterStarts, keys, final: true };
     }
 
     /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
