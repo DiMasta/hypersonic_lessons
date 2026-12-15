@@ -55,7 +55,8 @@ states.
 * `F1` **A\*** – the lesson bot, with everything described above.
 * `F2` **BFS** – breadth-first search: the frontier is a simple queue (first in, first
   out). The source is pushed; every iteration pops the next cell (`cur`), marks it
-  visited (blue) and pushes its walkable neighbours that are not visited yet, until the
+  visited (blue) and pushes its walkable neighbours that are not visited yet (coloured
+  like the frontier while they wait in the queue), until the
   queue is empty or the popped cell is the target. A cell can be pushed more than once
   before it is popped; a copy popped after its cell was visited is skipped (crossed out
   in the queue). There is no depth, priority, parent or path: no search tree, no depths

@@ -407,7 +407,8 @@
             frontier.push({ row: r, col: c, f: null, order, outdated: !!visited[i] });
         }
         const flags = new Uint8Array(N);
-        for (let i = 0; i < N; ++i) flags[i] = visited[i] ? FLAG_VISITED : FLAG_NONE;
+        // visited cells blue, the cells waiting in the queue in the frontier colour
+        for (let i = 0; i < N; ++i) flags[i] = visited[i] ? FLAG_VISITED : inFrontier[i] ? FLAG_FRONTIER : FLAG_NONE;
         return {
             flags,
             visited: Uint8Array.from(visited),
