@@ -61,14 +61,15 @@ states.
   before it is popped; a copy popped after its cell was visited is skipped (crossed out
   in the queue). There is no depth, priority, parent or path: no search tree, no depths
   on the board, no Manhattan line, and the tooltip keeps only the boxes in range and the
-  visited flag. The frontier is hidden on every switch to BFS (`F` shows it, apart from
+  in frontier and visited flags. The frontier is hidden on every switch to BFS (`F` shows it, apart from
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search
   starts with the queue empty, so the source is the first cell to fly in. Above the queue,
   **Current** holds `cur`: an empty dashed slot until the first pop, then the popped cell,
-  which flies into it from the front of the queue – yellow when popped, blue once marked
-  visited, crossed out when it is a copy of a cell visited already (skipped). In the
+  which flies into it from the front of the queue (the entry itself, while the rest of the
+  queue slides up into its place) – yellow when popped (its board cell stays orange
+  until it is marked visited), blue once marked visited, crossed out when it is a copy of a cell visited already (skipped). In the
   pseudo code `cur` is the first variable, drawn the same way. The pseudo code
   is BFS's own.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board

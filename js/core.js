@@ -407,8 +407,12 @@
             frontier.push({ row: r, col: c, f: null, order, outdated: !!visited[i] });
         }
         const flags = new Uint8Array(N);
-        // visited cells blue, the cells waiting in the queue in the frontier colour
-        for (let i = 0; i < N; ++i) flags[i] = visited[i] ? FLAG_VISITED : inFrontier[i] ? FLAG_FRONTIER : FLAG_NONE;
+        // visited cells blue, the cells waiting in the queue in the frontier colour, and so
+        // is the cell just popped (cur) until it is marked visited
+        const cur = extra.vars && extra.vars.cur ? extra.vars.cur.row * WIDTH + extra.vars.cur.col : -1;
+        for (let i = 0; i < N; ++i) {
+            flags[i] = visited[i] ? FLAG_VISITED : inFrontier[i] || i === cur ? FLAG_FRONTIER : FLAG_NONE;
+        }
         return {
             flags,
             visited: Uint8Array.from(visited),

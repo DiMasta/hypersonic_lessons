@@ -825,11 +825,31 @@
         inPanelScale(panelBoxes().frontier, (box) => drawFrontierIn(box, snapshot));
     }
 
+    // The label of a frontier entry: the cell, by its index when the indices are shown, with
+    // (column, row) as a small subscript then. x is where it starts; returns its width.
+    function drawEntryLabel(row, col, x, cy, size, color, maxW, dim) {
+        const w = panelText(nodeLabel(row, col), x, cy, size, color, 'bold', 'left', maxW);
+        if (!viewOptions.indices) return w;
+        const sub = cellLabel(row, col);
+        const room = maxW - w - 2;
+        ctx.font = `bold 100px ${FONT}`;
+        const subSize = Math.min(Math.round(size * 0.58), Math.floor(room / (ctx.measureText(sub).width / 100)));
+        if (subSize < 8) return w;
+        ctx.font = `bold ${subSize}px ${FONT}`;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = dim ? 1 : 0.75;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(sub, x + w + 2, cy + size * 0.42);
+        ctx.globalAlpha = 1;
+        return w;
+    }
+
     // BFS: the current cell (cur) above the queue, in a slot that is empty until the first
     // pop; a popped cell flies into it from the front of the queue. Yellow when popped, blue
     // once visited, crossed out when it is a copy of a cell visited already (skipped).
     const CURRENT_H = 96;
-    function drawCurrent(snapshot, x, y, w, h, size, label) {
+    function drawCurrent(snapshot, x, y, w, h, size, tree) {
         const cur = snapshot && snapshot.vars && snapshot.vars.cur;
         if (!cur || flights.some((f) => f.pop && performance.now() < f.start + f.dur)) {
             drawSlot(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -848,8 +868,9 @@
             ctx.stroke();
         }
         const ink = skipped ? 'rgba(255, 255, 255, 0.45)' : visited ? '#ffffff' : '#1b1f27';
-        const text = label(cur);
-        const tw = panelText(text, x + 6 + (w > 120 ? 2 : 0), y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
+        // like a queue entry (index and subscript) in the panel, like a frontier chip in the code
+        const tw = tree ? drawEntryLabel(cur.row, cur.col, x + 8, y + h / 2 + 1, size, ink, w - 16, skipped)
+            : panelText(cellText(cur), x + 6, y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
         if (skipped) {
             ctx.fillStyle = ink;
             ctx.fillRect(x + 4, y + h / 2, tw + 4, 2);
@@ -862,7 +883,7 @@
         const queue = isBfs();
         if (queue) {
             sectionTitle('Current', box);
-            if (snapshot) drawCurrent(snapshot, box.x + 22, box.y + 38, box.w - 22, 36, 24, (c) => nodeLabel(c.row, c.col));
+            if (snapshot) drawCurrent(snapshot, box.x + 22, box.y + 38, box.w - 22, 36, 24, true);
             box = { ...box, y: box.y + CURRENT_H, h: box.h - CURRENT_H };
         }
         sectionTitle(queue ? 'Frontier – queue' : 'Frontier', box);
@@ -884,11 +905,13 @@
         const fits = Math.floor(avail / rowH);
         const shown = places > fits ? fits - 1 : entries.length;
         const size = Math.round(Math.min(24, rowH * 0.62));
+        // after a pop the entries slide up into the place it left
+        const slide = rowH * queueSlide();
         for (let k = 0; k < shown; ++k) {
             const e = entries[k];
-            const y = top + rowH * k;
+            const y = top + rowH * k + slide;
             const h = rowH - 4;
-            hitboxes.push({ x: box.x, y, w: box.w, h, row: e.row, col: e.col, order: e.order });
+            hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h, row: e.row, col: e.col, order: e.order });
             if (isFlying(e)) {   // on its way from the board: its place, waiting for it
                 drawSlot(box.x + 22.5, y + 0.5, box.w - 23, h - 1);
                 continue;
@@ -905,24 +928,8 @@
             const cy = y + h / 2 + 1;
             const fWidth = queue ? 0
                 : panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : FRONTIER_F_COLOR, 'bold', 'right');
-            const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold', 'left',
-                box.w - 8 - fWidth - 8 - 30);
-            if (viewOptions.indices) {
-                // (row, col) as a small subscript after the index, shrunk to fit before f
-                const sub = cellLabel(e.row, e.col);
-                const room = box.w - 8 - fWidth - 6 - (30 + w + 2);
-                ctx.font = `bold 100px ${FONT}`;
-                const subSize = Math.min(Math.round(size * 0.58), Math.floor(room / (ctx.measureText(sub).width / 100)));
-                if (subSize >= 8) {
-                    ctx.font = `bold ${subSize}px ${FONT}`;
-                    ctx.fillStyle = color;
-                    ctx.globalAlpha = e.outdated ? 1 : 0.75;
-                    ctx.textAlign = 'left';
-                    ctx.textBaseline = 'alphabetic';
-                    ctx.fillText(sub, box.x + 30 + w + 2, cy + size * 0.42);
-                    ctx.globalAlpha = 1;
-                }
-            }
+            // the subscript shrinks to fit before f
+            const w = drawEntryLabel(e.row, e.col, box.x + 30, cy, size, color, box.w - 8 - fWidth - 6 - 30, e.outdated);
             if (e.outdated) {   // skipped when popped: crossed out
                 ctx.fillStyle = color;
                 ctx.fillRect(box.x + 28, cy - 1, w + 4, 2);
@@ -943,7 +950,7 @@
             // where an entry pushed out of sight flies to
             hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h: rowH - 4, slot: true, more: true });
         } else if (tail && !flying()) {   // while a cell flies in, its place is the empty one
-            drawSlot(box.x + 22.5, top + rowH * shown + 0.5, box.w - 23, rowH - 5);
+            drawSlot(box.x + 22.5, top + rowH * shown + slide + 0.5, box.w - 23, rowH - 5);
         }
     }
 
@@ -1297,7 +1304,9 @@
             const fw = queue ? 0 : textWidth(String(e.f), font, 'bold');
             return { label, lw, fw, w: pad + lw + (queue ? 0 : 6 + fw) + pad };
         };
-        let cx = x + arrowW, line = 0;
+        // after a pop the chips slide left into the place it left
+        const popped = queue && snap.vars && snap.vars.cur;
+        let cx = x + arrowW + (popped ? (chip(popped).w + gap) * queueSlide() : 0), line = 0;
         for (let k = 0; k < entries.length; ++k) {
             const e = entries[k];
             const c = chip(e);
@@ -1489,7 +1498,7 @@
                     const font = WATCH_FONT - 1;
                     const label = snapshot.vars.cur ? cellText(snapshot.vars.cur) : cellText({ row: 10, col: 10 });
                     drawCurrent(snapshot, b.x + 8 + nameW + 14, y + 3, 6 + textWidth(label, font, 'bold') + 6,
-                        WATCH_H - 6, font, cellText);
+                        WATCH_H - 6, font, false);
                     y += WATCH_H;
                     continue;
                 }
@@ -1638,6 +1647,14 @@
 
     const isFlying = (e) => flights.some((f) => !f.pop && f.order === e.order && performance.now() < f.start + f.dur);
     const flying = () => flights.some((f) => !f.pop && performance.now() < f.start + f.dur);
+    const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+    // 1 → 0 while the queue closes the place a pop left (with the popped cell's flight)
+    function queueSlide() {
+        const f = flights.find((g) => g.pop);
+        if (!f) return 0;
+        const p = (performance.now() - f.start) / f.dur;
+        return p <= 0 ? 1 : p >= 1 ? 0 : 1 - easeInOut(p);
+    }
 
     function trackPushes(snapshot) {
         const key = `${replayId}-${myId}-${viewOptions.algo}-${viewOptions.panel}-${state.turn}-${state.run}`;
@@ -1679,7 +1696,7 @@
         if (!flights.length) return;
         const now = performance.now();
         flights = flights.filter((f) => now < f.start + f.dur);
-        const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+        const ease = easeInOut;
         for (const f of flights) {
             const p = (now - f.start) / f.dur;
             if (p < 0) continue;
@@ -1696,15 +1713,20 @@
             ctx.save();
             ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
             ctx.shadowBlur = 12;
-            ctx.fillStyle = 'rgba(255, 196, 0, 0.95)';
+            ctx.fillStyle = 'rgba(255, 196, 0, 0.85)';
             ctx.beginPath();
-            ctx.roundRect(x, y, w, h, 6);
+            ctx.roundRect(x, y, w, h, 4);
             ctx.fill();
             ctx.restore();
-            // named like the entry it becomes (the queue panel names cells by index when shown)
-            const label = codeMode() ? cellText(f) : nodeLabel(f.row, f.col);
-            const size = Math.min(h * 0.6, 28);
-            panelText(label, x + w / 2, y + h / 2 + 1, size, '#1b1f27', 'bold', 'center', w - 8);
+            // the same element as the entry: its label in its place and size (scaled with it)
+            const k = h / slot.h;
+            if (codeMode()) {   // a chip: 15px text, 6px padding in 20px
+                panelText(cellText(f), x + slot.h * 0.3 * k, y + h / 2 + 1, slot.h * 0.75 * k, '#1b1f27', 'bold', 'left', w);
+            } else {            // a queue entry, drawn at the text size (s)
+                const sc = viewOptions.textScale;
+                const size = Math.min(24, (slot.h / sc + 4) * 0.62) * sc * k;
+                drawEntryLabel(f.row, f.col, x + 8 * sc * k, y + h / 2 + 1, size, '#1b1f27', w - 16 * sc * k, false);
+            }
         }
         if (flights.length && !flyFrame) {
             flyFrame = requestAnimationFrame(() => { flyFrame = 0; render(); });
@@ -2151,6 +2173,7 @@
         // BFS keeps only the visited flags
         const rows = isBfs() ? [
             ['Boxes in range', boxesInRange(row, col)],
+            ['In frontier', yes(snap && snap.inFrontier[i])],
             ['Visited', yes(snap && snap.visited[i])],
         ] : [
             ['Depth', depth >= 0 ? depth : '–'],
