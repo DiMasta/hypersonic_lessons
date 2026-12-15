@@ -65,13 +65,16 @@ states.
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search
-  starts with the queue empty, so the source is the first cell to fly in; a popped cell
-  flies from the front of the queue back to its cell, the new `cur`. The pseudo code
+  starts with the queue empty, so the source is the first cell to fly in. Above the queue,
+  **Current** holds `cur`: an empty dashed slot until the first pop, then the popped cell,
+  which flies into it from the front of the queue – yellow when popped, blue once marked
+  visited, crossed out when it is a copy of a cell visited already (skipped). In the
+  pseudo code `cur` is the first variable, drawn the same way. The pseudo code
   is BFS's own.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board
   (`source`, `cur`, `n`: white while looked at, green when pushed, red when turned down):
-  the search-tree view stops at the start, every push, every pop, every neighbour turned
-  down and the end; the pseudo code at every line. `Shift` + arrows go iteration by
+  the search-tree view stops at the start, every push, every pop, marking the popped cell
+  visited (or skipping a copy of a visited one), every neighbour turned down and the end; the pseudo code at every line. `Shift` + arrows go iteration by
   iteration in both. The outlines (in A*'s pseudo code too) are drawn under the depths,
   arrows, players, names, cell indices and timers.
 

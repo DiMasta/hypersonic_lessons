@@ -825,9 +825,46 @@
         inPanelScale(panelBoxes().frontier, (box) => drawFrontierIn(box, snapshot));
     }
 
+    // BFS: the current cell (cur) above the queue, in a slot that is empty until the first
+    // pop; a popped cell flies into it from the front of the queue. Yellow when popped, blue
+    // once visited, crossed out when it is a copy of a cell visited already (skipped).
+    const CURRENT_H = 96;
+    function drawCurrent(snapshot, x, y, w, h, size, label) {
+        const cur = snapshot && snapshot.vars && snapshot.vars.cur;
+        if (!cur || flights.some((f) => f.pop && performance.now() < f.start + f.dur)) {
+            drawSlot(x + 0.5, y + 0.5, w - 1, h - 1);
+            hitboxes.push({ x, y, w, h, slot: true, current: true });
+            return;
+        }
+        const visited = !!snapshot.visited[cur.row * WIDTH + cur.col];
+        const skipped = !!snapshot.vars.curOld;
+        ctx.fillStyle = skipped ? 'rgba(255, 255, 255, 0.1)' : visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 4);
+        ctx.fill();
+        if (isHovered(cur.row, cur.col)) {
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+        }
+        const ink = skipped ? 'rgba(255, 255, 255, 0.45)' : visited ? '#ffffff' : '#1b1f27';
+        const text = label(cur);
+        const tw = panelText(text, x + 6 + (w > 120 ? 2 : 0), y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
+        if (skipped) {
+            ctx.fillStyle = ink;
+            ctx.fillRect(x + 4, y + h / 2, tw + 4, 2);
+        }
+        hitboxes.push({ x, y, w, h, row: cur.row, col: cur.col, current: true });
+    }
+
     function drawFrontierIn(box, snapshot) {
         // BFS: a simple queue, without priorities (popped from the top, pushed at the bottom)
         const queue = isBfs();
+        if (queue) {
+            sectionTitle('Current', box);
+            if (snapshot) drawCurrent(snapshot, box.x + 22, box.y + 38, box.w - 22, 36, 24, (c) => nodeLabel(c.row, c.col));
+            box = { ...box, y: box.y + CURRENT_H, h: box.h - CURRENT_H };
+        }
         sectionTitle(queue ? 'Frontier – queue' : 'Frontier', box);
         const fHead = queue ? 0 : panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, FRONTIER_F_HEAD, '', 'right');
         if (26 + textWidth('cell', 17) + 8 < box.w - 4 - fHead) {
@@ -1206,9 +1243,11 @@
         const rows = [];
         const { line, vars, info } = snap;
         if (isBfs()) {
+            // cur (the current slot, empty until the first pop) and the frontier first, so they
+            // stay in place while the rows below come and go
+            rows.push(['cur', null, line === B.POP || line === B.SET_VISITED]);
             if (frontierOn()) rows.push(['frontier', null, line === B.POP || line === B.PUSH || line === B.PUSH_SOURCE]);
             rows.push(['target', cellText(target), false]);
-            if (vars.cur) rows.push(['cur', cellText(vars.cur), line === B.POP]);
             if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === B.FOR]);
             if (line === B.COND) rows.push(['check', `walkable(n) ${tick(info.walk)}  not visited[n] ${tick(!info.seen)}`, true]);
             if (line === B.IF_TARGET && info.result) rows.push(['return', 'true (target reached)', true]);
@@ -1360,7 +1399,7 @@
         // (BFS: one stage, the code with up to 5 variables)
         const stage1 = TITLE_H + (L.FAIL + 2) * LINE_H + 8 + (1 + 6 + FRONTIER_LINES + 1) * WATCH_H;
         const stage2 = TITLE_H + (CODE_LINES.length + 2) * LINE_H + 8 + (1 + 3) * WATCH_H;
-        const needH = bfs ? TITLE_H + lines.length * LINE_H + 8 + (1 + 4 + FRONTIER_LINES + 1) * WATCH_H
+        const needH = bfs ? TITLE_H + lines.length * LINE_H + 8 + (1 + 5 + FRONTIER_LINES + 1) * WATCH_H
             : Math.max(stage1, stage2);
         // as large as the text size asks, smaller when it does not fit
         const scale = Math.min(s * CODE_ZOOM, box.w / needW, box.h / needH);
@@ -1444,6 +1483,14 @@
                 if (name === 'frontier') {
                     y += WATCH_H * drawWatchFrontier(snapshot, b.x + 8 + nameW, y, b.w - 8 - nameW, WATCH_H,
                         WATCH_FONT - 1, FRONTIER_LINES);
+                    continue;
+                }
+                if (name === 'cur' && value === null) {   // BFS: the current slot
+                    const font = WATCH_FONT - 1;
+                    const label = snapshot.vars.cur ? cellText(snapshot.vars.cur) : cellText({ row: 10, col: 10 });
+                    drawCurrent(snapshot, b.x + 8 + nameW + 14, y + 3, 6 + textWidth(label, font, 'bold') + 6,
+                        WATCH_H - 6, font, cellText);
+                    y += WATCH_H;
                     continue;
                 }
                 panelText(value, b.x + 8 + nameW, cy, WATCH_FONT, changed ? '#ffc400' : '#e8ecf2', changed ? 'bold' : '',
@@ -1637,11 +1684,12 @@
             const p = (now - f.start) / f.dur;
             if (p < 0) continue;
             const cell = { x: cellX(f.col) + 6, y: cellY(f.row) + CELL / 2 - 26, w: CELL - 12, h: 52 };
-            const slot = f.pop ? cell : hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
+            const slot = f.pop ? hitboxes.find((b) => b.current) || cell
+                : hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
             if (!slot) continue;
             const e = ease(Math.min(1, p));
             // pushed: from the board cell to the queue, shrinking into the entry;
-            // popped: from the front of the queue back to the cell
+            // popped: from the front of the queue into the current slot
             const from = f.pop ? f.from : cell;
             const x = from.x + (slot.x - from.x) * e, y = from.y + (slot.y - from.y) * e;
             const w = from.w + (slot.w - from.w) * e, h = from.h + (slot.h - from.h) * e;

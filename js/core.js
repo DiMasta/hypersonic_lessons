@@ -464,7 +464,8 @@
     /**
      * bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). The final state
      * also has keys[s]: step s is one the search-tree view stops at (the start, a push, a
-     * pop, a neighbour turned down, the end), so it goes neighbour by neighbour.
+     * pop, marking it visited or skipping it, a neighbour turned down, the end), so it goes
+     * neighbour by neighbour.
      */
     function bfsDebug(chars, source, target, stopAt = -1) {
         const visited = new Uint8Array(HEIGHT * WIDTH);
@@ -486,8 +487,9 @@
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
-            keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.PUSH ||
-                line === B.FAIL || (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
+            keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.SET_VISITED ||
+                line === B.PUSH || line === B.FAIL || (line === B.IF_VISITED && info.result) ||
+                (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
             ++step;
             return result !== null;
         };
@@ -507,6 +509,7 @@
             ++iterations;
             const ci = idx(top.r, top.c);
             vars.cur = cellOf(ci);
+            vars.curOld = !!visited[ci];   // a copy of a cell visited already (to be skipped)
             delete vars.n; delete vars.ok;
             if (at(B.POP, { popped: vars.cur })) return result;
             const old = !!visited[ci];
