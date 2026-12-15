@@ -43,6 +43,28 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
 
+### Algorithms (F1, F2): the way to A*
+
+The lesson builds A* up one idea at a time; the function keys switch the algorithm
+(also *View → Algorithm*). Every algorithm searches the same targets the bot's A*
+searches (the turns, searches and best targets stay the same); a switch starts the
+search on screen again from its beginning (pressing the key of the algorithm already
+shown restarts it too). The algorithm is part of the link (`?algo=bfs`) and of the saved
+states.
+
+* `F1` **A\*** – the lesson bot, with everything described above.
+* `F2` **BFS** – breadth-first search: the frontier is a simple queue (first in, first
+  out). The source is pushed; every iteration pops the next cell (`cur`), marks it
+  visited (blue) and pushes its walkable neighbours that are not visited yet, until the
+  queue is empty or the popped cell is the target. A cell can be pushed more than once
+  before it is popped; a copy popped after its cell was visited is skipped (crossed out
+  in the queue). There is no depth, priority, parent or path: no search tree, no depths
+  on the board, no Manhattan line, and the tooltip keeps only the boxes in range and the
+  visited flag. The frontier is hidden on every switch to BFS (`F` shows it, apart from
+  A*'s setting): shown, it is the queue, popped from the top, and every cell pushed into
+  it flies from the board to its place at the end of the queue (in the pseudo code, to
+  the end of the `frontier` variable). The pseudo code is BFS's own.
+
 ### Pseudo-code mode (debugger)
 
 *View → Left panel → Pseudo code* (or `Ctrl+D`, which switches back too) puts the A* of the lesson bot, as pseudo code,

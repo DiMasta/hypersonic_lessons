@@ -384,6 +384,159 @@
         return { ...last, total: step, iterStarts, final: true };
     }
 
+    /*
+     * Breadth-first search, the first lesson on the way to A*: the frontier is a simple
+     * queue (first in, first out), there is no g, h, parent or path, only the visited
+     * flag. A cell is marked visited when it is popped; a cell can be pushed more than
+     * once before that, so a copy popped after the cell was visited is skipped.
+     */
+    const BFS_LINE = {
+        ENTRY: 0, PUSH_SOURCE: 1, WHILE: 2, POP: 3, IF_VISITED: 4, SET_VISITED: 5,
+        IF_TARGET: 6, FOR: 7, COND: 8, PUSH: 9, FAIL: 10,
+    };
+
+    // the state of a BFS in the shape of the A* snapshots (no depth, parent or path)
+    function bfsSnapshot(visited, queue, head, source, extra) {
+        const N = HEIGHT * WIDTH;
+        const inFrontier = new Uint8Array(N);
+        const frontier = [];
+        for (let k = head; k < queue.length; ++k) {
+            const { r, c, order } = queue[k];
+            const i = r * WIDTH + c;
+            inFrontier[i] = 1;
+            frontier.push({ row: r, col: c, f: null, order, outdated: !!visited[i] });
+        }
+        const flags = new Uint8Array(N);
+        for (let i = 0; i < N; ++i) flags[i] = visited[i] ? FLAG_VISITED : FLAG_NONE;
+        return {
+            flags,
+            visited: Uint8Array.from(visited),
+            inFrontier,
+            onPath: new Uint8Array(N),
+            depth: new Array(N).fill(-1),
+            parent: new Array(N).fill(-1),
+            linked: new Array(N).fill(-1),
+            frontier,
+            pathLength: -1,
+            source: { row: source.row, col: source.col },
+            ...extra,
+        };
+    }
+
+    /** BFS with snapshots like aStar(): `stopAt` = the state at the start of that iteration. */
+    function bfs(chars, source, target, stopAt) {
+        const visited = new Uint8Array(HEIGHT * WIDTH);
+        const idx = (r, c) => r * WIDTH + c;
+        const queue = [];
+        let head = 0;
+        let pushCount = 0;
+        let iterations = 0;
+        let found = false;
+        let current = null;
+        const snapshot = (final) => bfsSnapshot(visited, queue, head, source,
+            { iterations, found, final, current, pushes: pushCount });
+
+        queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        while (head < queue.length) {
+            if (stopAt === iterations) return snapshot(false);
+            ++iterations;
+            const cur = queue[head++];
+            const ci = idx(cur.r, cur.c);
+            if (visited[ci]) {
+                current = { row: cur.r, col: cur.c, outdated: true };
+                continue;
+            }
+            current = { row: cur.r, col: cur.c, outdated: false };
+            visited[ci] = 1;
+            if (cur.r === target.row && cur.c === target.col) { found = true; break; }
+            for (const [dr, dc] of DIR_CHANGE) {
+                const nr = cur.r + dr, nc = cur.c + dc;
+                if (!isValid(nr, nc)) continue;
+                if (walkable(chars[nr][nc]) && !visited[idx(nr, nc)]) {
+                    queue.push({ r: nr, c: nc, order: pushCount++ });
+                }
+            }
+        }
+        return snapshot(true);
+    }
+
+    /** bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). */
+    function bfsDebug(chars, source, target, stopAt = -1) {
+        const visited = new Uint8Array(HEIGHT * WIDTH);
+        const idx = (r, c) => r * WIDTH + c;
+        const cellOf = (i) => ({ row: Math.floor(i / WIDTH), col: i % WIDTH });
+        const B = BFS_LINE;
+        const queue = [];
+        const iterStarts = [];
+        const vars = {};
+        let head = 0;
+        let pushCount = 0;
+        let step = 0;
+        let iterations = 0;
+        let found = false;
+        let result = null;
+
+        const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source,
+            { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
+        const at = (line, info) => {
+            if (step === stopAt) result = snapshot(line, info);
+            ++step;
+            return result !== null;
+        };
+
+        const ti = idx(target.row, target.col);
+        if (at(B.ENTRY)) return result;
+        queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        if (at(B.PUSH_SOURCE, { pushed: source, order: 0 })) return result;
+
+        for (;;) {
+            iterStarts.push(step);
+            const more = head < queue.length;
+            if (at(B.WHILE, { result: more, size: queue.length - head })) return result;
+            if (!more) break;
+
+            const top = queue[head++];
+            ++iterations;
+            const ci = idx(top.r, top.c);
+            vars.cur = cellOf(ci);
+            delete vars.n; delete vars.ok;
+            if (at(B.POP, { popped: vars.cur })) return result;
+            const old = !!visited[ci];
+            if (at(B.IF_VISITED, { result: old })) return result;
+            if (old) continue;
+            visited[ci] = 1;
+            if (at(B.SET_VISITED)) return result;
+            const isTarget = ci === ti;
+            if (at(B.IF_TARGET, { result: isTarget })) return result;
+            if (isTarget) { found = true; break; }
+
+            for (let d = 0; d < DIR_CHANGE.length; ++d) {
+                const nr = top.r + DIR_CHANGE[d][0], nc = top.c + DIR_CHANGE[d][1];
+                if (!isValid(nr, nc)) continue;     // neighbours(cur): the cells on the board
+                vars.n = { row: nr, col: nc };
+                vars.dir = d;
+                delete vars.ok;
+                if (at(B.FOR)) return result;
+                const walk = walkable(chars[nr][nc]);
+                const seen = !!visited[idx(nr, nc)];
+                const ok = walk && !seen;
+                vars.ok = ok;
+                if (at(B.COND, { walk, seen, result: ok })) return result;
+                if (!ok) continue;
+                const order = pushCount++;
+                queue.push({ r: nr, c: nc, order });
+                if (at(B.PUSH, { pushed: vars.n, order })) return result;
+            }
+        }
+
+        if (!found && at(B.FAIL, { result: false })) return result;   // return false
+        const last = found
+            ? snapshot(B.IF_TARGET, { result: true })
+            : snapshot(B.FAIL, { result: false });
+        last.step = step - 1;
+        return { ...last, total: step, iterStarts, final: true };
+    }
+
     /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
     function boxesInRangeCells(chars, r, c, playerRange) {
         const boxes = [];
@@ -447,7 +600,7 @@
 
     const api = {
         HEIGHT, WIDTH, FLAG_NONE, FLAG_VISITED, FLAG_FRONTIER, FLAG_PATH,
-        buildTurn, aStar, aStarDebug, LINE, analyzeTurn, countBoxesInRange, boxesInRangeCells, PriorityQueue,
+        buildTurn, aStar, aStarDebug, LINE, bfs, bfsDebug, BFS_LINE, analyzeTurn, countBoxesInRange, boxesInRangeCells, PriorityQueue,
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.HSCore = api;

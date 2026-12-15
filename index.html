@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=43">
+    <link rel="stylesheet" href="css/style.css?v=44">
 </head>
 <body>
     <div id="stage">
@@ -47,6 +47,13 @@
             <section>
                 <h3>View</h3>
                 <div class="field">
+                    <label for="algo">Algorithm</label>
+                    <select id="algo" title="The search shown (F1, F2); the search on screen starts again">
+                        <option value="astar">F1 – A*</option>
+                        <option value="bfs">F2 – BFS, a simple queue</option>
+                    </select>
+                </div>
+                <div class="field">
                     <label for="panel-mode">Left panel</label>
                     <select id="panel-mode" title="Search tree or pseudo code with a debugger (Ctrl+D)">
                         <option value="tree">Search tree</option>
@@ -59,7 +66,7 @@
                 </div>
                 <div class="field">
                     <label for="show-frontier">Frontier</label>
-                    <input type="checkbox" id="show-frontier" title="Show the frontier, the priority queue of the search (F)">
+                    <input type="checkbox" id="show-frontier" title="Show the frontier of the search: a priority queue in A*, a simple queue in BFS (F)">
                 </div>
                 <div class="field">
                     <label for="show-indices">Cell indices</label>
@@ -126,7 +133,7 @@
                     </div>
                 </div>
                 <div class="group">
-                    <div class="head"><span>A* search</span><span class="value" id="run-value"></span></div>
+                    <div class="head"><span id="run-head">A* search</span><span class="value" id="run-value"></span></div>
                     <div class="row">
                         <button data-action="prev-run" title="Previous A* search (Down / S); search 0 is the turn before the first search"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                         <input type="range" id="run-slider" min="0" max="0" value="0" title="A* search">
@@ -162,6 +169,9 @@
                 <kbd>Shift ← →</kbd><span>previous / next iteration in pseudo code</span>
                 <kbd>↑ ↓</kbd><span>next / previous A* search (also <kbd>W</kbd> <kbd>S</kbd>)</span>
                 <kbd>Space</kbd><span>next turn (<kbd>Shift</kbd> previous; also <kbd>PgDn</kbd> <kbd>PgUp</kbd>)</span>
+                <div class="help-head">Algorithm (the search starts again)</div>
+                <kbd>F1</kbd><span>A* – the lesson bot</span>
+                <kbd>F2</kbd><span>BFS – the frontier is a simple queue</span>
                 <div class="help-head">View</div>
                 <kbd>Ctrl D</kbd><span>search tree ↔ pseudo code</span>
                 <kbd>T F I O</kbd><span>tree / code, frontier, cell indices, rewards</span>
@@ -184,9 +194,9 @@
         </div>
         <canvas id="ink" width="1920" height="1080"></canvas>
     </div>
-    <script src="js/config.js?v=43"></script>
-    <script src="js/core.js?v=43"></script>
-    <script src="js/replay.js?v=43"></script>
-    <script src="js/app.js?v=43"></script>
+    <script src="js/config.js?v=44"></script>
+    <script src="js/core.js?v=44"></script>
+    <script src="js/replay.js?v=44"></script>
+    <script src="js/app.js?v=44"></script>
 </body>
 </html>

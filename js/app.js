@@ -71,6 +71,8 @@
 
         const params = new URLSearchParams(location.search);
         const id = params.get('replay') || DEFAULT_REPLAY;
+        // a link names its algorithm (none: A*); without a link the last one used
+        if (params.has('replay') || params.has('algo')) viewOptions.algo = ALGOS[params.get('algo')] ? params.get('algo') : 'astar';
         const names = ['background', 'Wall', 'Box', 'bombExtra', 'bombRange',
             'Bomb1', 'Bomb2', 'Bomb3', 'Bomb4', 'PlayerFacings'];
         // the saved replays come from the worker: listed when they arrive, the page does not wait
@@ -165,8 +167,33 @@
     // (the board only, no target), so every turn starts with its plain state.
     const runCount = (t) => turnInfo(t).runs.length;
     const runOf = (t, r) => (r > 0 ? turnInfo(t).runs[r - 1] || null : null);
-    const lastIter = (t, r) => { const run = runOf(t, r); return run ? run.iterations : 0; };
     const lastTurn = () => replay.turns.length - 1;
+
+    // Algorithms (F1, F2, …), the steps towards A*: each one searches the targets the bot's
+    // A* searches, so the turns and their searches stay the same; only the search differs.
+    //   astar (F1): the bot's A*, with all its data
+    //   bfs   (F2): breadth-first search, the frontier is a simple queue, only visited flags
+    const ALGOS = {
+        astar: { key: 'F1', name: 'A*', title: 'A* – the lesson bot' },
+        bfs: { key: 'F2', name: 'BFS', title: 'BFS – the frontier is a simple queue' },
+    };
+    const isBfs = () => viewOptions.algo === 'bfs';
+    const algoName = () => (ALGOS[viewOptions.algo] || ALGOS.astar).name;
+    // the frontier's visibility is kept apart for BFS (hidden on every switch to it)
+    const frontierOn = () => (isBfs() ? viewOptions.bfsFrontier : viewOptions.frontier);
+    const bfsCache = new Map();   // "turn-search" -> iterations of the BFS
+    function lastIter(t, r) {
+        const run = runOf(t, r);
+        if (!run) return 0;
+        if (!isBfs()) return run.iterations;
+        const key = `${t}-${r}`;
+        if (!bfsCache.has(key)) {
+            if (bfsCache.size > 2000) bfsCache.clear();
+            const info = turnInfo(t);
+            bfsCache.set(key, HSCore.bfs(info.chars, info.player, run.target).iterations);
+        }
+        return bfsCache.get(key);
+    }
 
     // Pseudo-code mode: every line the search executes is a step (state.step); state.iter
     // follows it as the number of pops done. In tree mode state.iter is the position.
@@ -175,11 +202,11 @@
     function debugRun(t, r) {
         const run = runOf(t, r);
         if (!run) return null;
-        const key = `${t}-${r}`;
+        const key = `${viewOptions.algo}-${t}-${r}`;
         if (!debugCache.has(key)) {
             if (debugCache.size > 300) debugCache.clear();
             const info = turnInfo(t);
-            const full = HSCore.aStarDebug(info.chars, info.player, run.target);
+            const full = (isBfs() ? HSCore.bfsDebug : HSCore.aStarDebug)(info.chars, info.player, run.target);
             debugCache.set(key, { total: full.total, iterStarts: full.iterStarts });
         }
         return debugCache.get(key);
@@ -204,6 +231,7 @@
     function clearCaches() {
         turnCache.clear();
         debugCache.clear();
+        bfsCache.clear();
     }
 
     // start (or the end, finished) of search r of turn t
@@ -280,6 +308,28 @@
 
     function prevTurn() {
         if (state.turn > 0) setRun(state.turn - 1, 0, false);
+    }
+
+    // F1, F2, …: the algorithm shown; the search on screen starts again from its beginning
+    // (also when it is the algorithm already shown). Switching to BFS hides its frontier.
+    function setAlgo(algo) {
+        if (!ALGOS[algo]) return;
+        stop();
+        if (algo === 'bfs' && viewOptions.algo !== 'bfs') viewOptions.bfsFrontier = false;
+        viewOptions.algo = algo;
+        state.iter = 0;
+        state.step = 0;
+        flights = [];
+        flyPrev = null;
+        if (hover && hover.fromPanel) hover = null;
+        storeViewOptions();
+        syncViewInputs();
+        render();
+        showToast(`${ALGOS[algo].key}: ${ALGOS[algo].title}`);
+    }
+
+    function toggleFrontier() {
+        setViewOption(isBfs() ? 'bfsFrontier' : 'frontier', !frontierOn());
     }
 
     // Search tree <-> pseudo code, staying at the same point of the search
@@ -565,13 +615,15 @@
         const frontierX = PANEL_RIGHT - Math.min(300, ts(158));
         const frontier = { x: frontierX, y: top, w: PANEL_RIGHT - frontierX, h };
         // the pseudo code shows the frontier among its variables and takes the whole width
-        const treeW = viewOptions.frontier && !codeMode() ? frontierX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
+        const treeW = frontierOn() && !codeMode() ? frontierX - 22 - PANEL_LEFT : PANEL_RIGHT - PANEL_LEFT;
         return { tree: { x: PANEL_LEFT, y: top, w: treeW, h }, frontier };
     }
 
     // View options (menu → View), remembered by the browser
     const viewOptions = {
         tree: true, frontier: true, treeLayout: 'vertical', indices: false, rewards: true, laser: true, textScale: 1,
+        algo: 'astar',        // the search shown (F1 A*, F2 BFS; see ALGOS)
+        bfsFrontier: false,   // the frontier (queue) shown in BFS
         panel: 'tree',   // left panel: 'tree' (search tree) or 'code' (pseudo code with the debugger)
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
     };
@@ -617,7 +669,8 @@
 
     function syncViewInputs() {
         $('show-tree').checked = viewOptions.tree;
-        $('show-frontier').checked = viewOptions.frontier;
+        $('show-frontier').checked = frontierOn();
+        $('algo').value = viewOptions.algo;
         $('tree-layout').value = viewOptions.treeLayout;
         $('panel-mode').value = viewOptions.panel;
         $('coords').value = viewOptions.coords;
@@ -669,7 +722,7 @@
         const most = '888 / 888';
         const columns = [
             [['TURN', most], ['BEST TARGET', '(88, 88)']],
-            [['A* SEARCH', most], ['BOXES', '-88']],
+            [['A* SEARCH', most], ['BFS SEARCH', most], ['BOXES', '-88']],
             [['ITERATION', most], ['DISTANCE', '-88']],
         ];
         const panelW = PANEL_RIGHT - PANEL_LEFT;
@@ -689,7 +742,7 @@
         const runs = runCount(state.turn);
         const stepRow = [
             ['TURN', `${state.turn + 1} / ${replay.turns.length}`],
-            ['A* SEARCH', `${state.run} / ${runs}`],
+            [`${algoName()} SEARCH`, `${state.run} / ${runs}`],
             ['ITERATION', state.run > 0 ? `${state.iter} / ${lastIter(state.turn, state.run)}` : '–'],
         ];
         // until a target is found: the initial values, invalid (-1) like the bot's
@@ -751,8 +804,10 @@
     }
 
     function drawFrontierIn(box, snapshot) {
-        sectionTitle('Frontier', box);
-        const fHead = panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, FRONTIER_F_HEAD, '', 'right');
+        // BFS: a simple queue, without priorities (popped from the top, pushed at the bottom)
+        const queue = isBfs();
+        sectionTitle(queue ? 'Frontier – queue' : 'Frontier', box);
+        const fHead = queue ? 0 : panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, FRONTIER_F_HEAD, '', 'right');
         if (26 + textWidth('cell', 17) + 8 < box.w - 4 - fHead) {
             panelText('cell', box.x + 26, box.y + 46, 17, 'rgba(255, 255, 255, 0.6)');
         }
@@ -771,6 +826,11 @@
             const e = entries[k];
             const y = top + rowH * k;
             const h = rowH - 4;
+            hitboxes.push({ x: box.x, y, w: box.w, h, row: e.row, col: e.col, order: e.order });
+            if (isFlying(e)) {   // on its way from the board: its place, waiting for it
+                drawSlot(box.x + 22.5, y + 0.5, box.w - 23, h - 1);
+                continue;
+            }
             ctx.fillStyle = e.outdated ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 196, 0, 0.85)';
             ctx.fillRect(box.x + 22, y, box.w - 22, h);
             const pushed = isPushed(snapshot, e);
@@ -781,7 +841,8 @@
             }
             const color = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             const cy = y + h / 2 + 1;
-            const fWidth = panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : FRONTIER_F_COLOR, 'bold', 'right');
+            const fWidth = queue ? 0
+                : panelText(String(e.f), box.x + box.w - 8, cy, size, e.outdated ? color : FRONTIER_F_COLOR, 'bold', 'right');
             const w = panelText(nodeLabel(e.row, e.col), box.x + 30, cy, size, color, 'bold', 'left',
                 box.w - 8 - fWidth - 8 - 30);
             if (viewOptions.indices) {
@@ -812,11 +873,13 @@
                 ctx.lineTo(box.x + 2, cy + 9);
                 ctx.fill();
             }
-            hitboxes.push({ x: box.x, y, w: box.w, h, row: e.row, col: e.col });
         }
         if (shown < entries.length) {
-            panelText(`+ ${entries.length - shown} more`, box.x + 30, top + rowH * shown + rowH / 2, size,
-                'rgba(255, 255, 255, 0.7)');
+            const more = `+ ${entries.length - shown} more`;
+            const y = top + rowH * shown;
+            panelText(more, box.x + 30, y + rowH / 2, size, 'rgba(255, 255, 255, 0.7)');
+            // where an entry pushed out of sight flies to
+            hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h: rowH - 4, slot: true, more: true });
         }
     }
 
@@ -1019,8 +1082,24 @@
         '  cell ← parent[cell]',
         'return g[target]',
     ];
-    const CODE_KEYWORDS = new Set(['while', 'if', 'for', 'in', 'and', 'or', 'not', 'return', 'break', 'continue']);
-    const CODE_CALLS = new Set(['push', 'pop', 'add', 'neighbours', 'walkable', 'h', 'aStar']);
+    // BFS (F2) as pseudo code; the index of a line is its HSCore.BFS_LINE id
+    const BFS_CODE_LINES = [
+        'bfs(source, target):',
+        'frontier.push(source)',
+        'while frontier is not empty:',
+        '  cur ← frontier.pop()',
+        '  if visited[cur]: continue',
+        '  visited[cur] ← true',
+        '  if cur = target: return true',
+        '  for n in neighbours(cur):',
+        '    if walkable(n) and not visited[n]:',
+        '      frontier.push(n)',
+        'return false',
+    ];
+    const codeLines = () => (isBfs() ? BFS_CODE_LINES : CODE_LINES);
+    const CODE_KEYWORDS = new Set(['while', 'if', 'for', 'in', 'and', 'or', 'not', 'return', 'break', 'continue',
+        'true', 'false']);
+    const CODE_CALLS = new Set(['push', 'pop', 'add', 'neighbours', 'walkable', 'h', 'aStar', 'bfs']);
     const CODE_COLORS = {
         keyword: '#ff9d5c', call: '#ffd75e', number: '#f78c6c', operator: '#89ddff',
         name: '#e8ecf2', comment: 'rgba(255, 255, 255, 0.45)',
@@ -1034,13 +1113,15 @@
     const DIR_NAMES = ['north', 'east', 'south', 'west'];
 
     const L = HSCore.LINE;
-    const linesOf = (line) => (line === L.COND ? [L.COND, L.COND + 1] : [line]);
+    const B = HSCore.BFS_LINE;
+    const linesOf = (line) => (!isBfs() && line === L.COND ? [L.COND, L.COND + 1] : [line]);
     const cellText = (c) => (c ? cellLabel(c.row, c.col) : 'none');
     const tick = (v) => (v ? '✓' : '✗');
 
     // the cell just pushed into the frontier (outlined there)
     function isPushed(snapshot, e) {
         if (!codeMode() || !snapshot || !snapshot.info || !snapshot.info.pushed || e.outdated) return false;
+        if (isBfs()) return (snapshot.line === B.PUSH || snapshot.line === B.PUSH_SOURCE) && e.order === snapshot.info.order;
         if (snapshot.line !== L.PUSH && snapshot.line !== L.PUSH_SOURCE) return false;
         const p = snapshot.info.pushed;
         return p.row === e.row && p.col === e.col && e.f === snapshot.info.f;
@@ -1050,6 +1131,22 @@
     function lineNote(snap) {
         const { info, vars } = snap;
         const yesNo = (v, yes) => (v ? `true${yes ? ' → ' + yes : ''}` : 'false');
+        if (isBfs()) {
+            switch (snap.line) {
+                case B.ENTRY: return `target ${cellText(view.target)}`;
+                case B.PUSH_SOURCE: return cellText(snap.source);
+                case B.WHILE: return info.result ? `true (${info.size})` : 'false';
+                case B.POP: return cellText(vars.cur);
+                case B.IF_VISITED: return yesNo(info.result, 'skip');
+                case B.SET_VISITED: return cellText(vars.cur);
+                case B.IF_TARGET: return yesNo(info.result, 'found');
+                case B.FOR: return `${cellText(vars.n)} ${DIR_NAMES[vars.dir]}`;
+                case B.COND: return yesNo(info.result);
+                case B.PUSH: return cellText(vars.n);
+                case B.FAIL: return 'false';
+                default: return '';
+            }
+        }
         switch (snap.line) {
             case L.ENTRY: return `target ${cellText(view.target)}`;
             case L.INIT: return 'g = 0';
@@ -1081,8 +1178,18 @@
     function watchRows(snap, target) {
         const rows = [];
         const { line, vars, info } = snap;
+        if (isBfs()) {
+            if (frontierOn()) rows.push(['frontier', null, line === B.POP || line === B.PUSH || line === B.PUSH_SOURCE]);
+            rows.push(['target', cellText(target), false]);
+            if (vars.cur) rows.push(['cur', cellText(vars.cur), line === B.POP]);
+            if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === B.FOR]);
+            if (line === B.COND) rows.push(['check', `walkable(n) ${tick(info.walk)}  not visited[n] ${tick(!info.seen)}`, true]);
+            if (line === B.IF_TARGET && info.result) rows.push(['return', 'true (target reached)', true]);
+            if (line === B.FAIL) rows.push(['return', 'false (target not reached)', true]);
+            return rows;
+        }
         // the frontier first, so it stays in place while the rows below come and go
-        if (viewOptions.frontier && line < L.BT_START) {
+        if (frontierOn() && line < L.BT_START) {
             rows.push(['frontier', null, line === L.POP || line === L.PUSH || line === L.PUSH_SOURCE]);
         }
         rows.push(['target', cellText(target), false]);
@@ -1117,11 +1224,12 @@
             return 1;
         }
         const chipH = lineH - 6, pad = 6, gap = 8, arrowW = 14;
+        const queue = isBfs();   // no priorities
         const chip = (e) => {
             const label = cellText(e);
             const lw = textWidth(label, font, 'bold');
-            const fw = textWidth(String(e.f), font, 'bold');
-            return { label, lw, fw, w: pad + lw + 6 + fw + pad };
+            const fw = queue ? 0 : textWidth(String(e.f), font, 'bold');
+            return { label, lw, fw, w: pad + lw + (queue ? 0 : 6 + fw) + pad };
         };
         let cx = x + arrowW, line = 0;
         for (let k = 0; k < entries.length; ++k) {
@@ -1129,8 +1237,10 @@
             const c = chip(e);
             if (cx + c.w > x + w && cx > x + arrowW) {
                 if (line + 1 >= maxLines) {   // no room left: how many more
-                    panelText(`+ ${entries.length - k} more`, cx, y + line * lineH + lineH / 2, font - 1,
-                        'rgba(255, 255, 255, 0.7)');
+                    const more = `+ ${entries.length - k} more`;
+                    panelText(more, cx, y + line * lineH + lineH / 2, font - 1, 'rgba(255, 255, 255, 0.7)');
+                    hitboxes.push({ x: cx, y: y + line * lineH + 3, w: textWidth(more, font - 1), h: chipH,
+                        slot: true, more: true });
                     return maxLines;
                 }
                 line++;
@@ -1146,6 +1256,12 @@
                 ctx.lineTo(x, cy + 6);
                 ctx.fill();
             }
+            hitboxes.push({ x: cx, y: top, w: c.w, h: chipH, row: e.row, col: e.col, order: e.order });
+            if (isFlying(e)) {   // on its way from the board: its place, waiting for it
+                drawSlot(cx, top, c.w, chipH);
+                cx += c.w + gap;
+                continue;
+            }
             ctx.fillStyle = e.outdated ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 196, 0, 0.85)';
             ctx.beginPath();
             ctx.roundRect(cx, top, c.w, chipH, 4);
@@ -1158,12 +1274,11 @@
             }
             const ink = e.outdated ? 'rgba(255, 255, 255, 0.45)' : '#1b1f27';
             panelText(c.label, cx + pad, cy, font, ink, 'bold');
-            panelText(String(e.f), cx + pad + c.lw + 6, cy, font, e.outdated ? ink : FRONTIER_F_COLOR, 'bold');
+            if (!queue) panelText(String(e.f), cx + pad + c.lw + 6, cy, font, e.outdated ? ink : FRONTIER_F_COLOR, 'bold');
             if (e.outdated) {
                 ctx.fillStyle = ink;
                 ctx.fillRect(cx + pad - 2, cy - 1, c.lw + 4, 2);
             }
-            hitboxes.push({ x: cx, y: top, w: c.w, h: chipH, row: e.row, col: e.col });
             cx += c.w + gap;
         }
         return line + 1;
@@ -1198,15 +1313,19 @@
         const FONT_SIZE = 15, LINE_H = 23, TITLE_H = 34, GUTTER = 26, WATCH_H = 26, WATCH_FONT = 16;
         ctx.font = `${FONT_SIZE}px ${CODE_FONT}`;
         const charW = ctx.measureText('M').width;
-        const longest = Math.max(...CODE_LINES.map((t) => t.length));
+        const bfs = isBfs();
+        const lines = codeLines();
+        const longest = Math.max(...lines.map((t) => t.length));
         const watch = snapshot ? watchRows(snapshot, target) : [];
         const needW = GUTTER + longest * charW + 4;
         // room for the larger of the two stages, so the size stays put: stage 1 is the
         // code up to line 15 with up to 7 variables (the frontier on 3 lines), stage 2 all
         // of the code with 3 variables
+        // (BFS: one stage, the code with up to 5 variables)
         const stage1 = TITLE_H + (L.FAIL + 2) * LINE_H + 8 + (1 + 6 + FRONTIER_LINES + 1) * WATCH_H;
         const stage2 = TITLE_H + (CODE_LINES.length + 2) * LINE_H + 8 + (1 + 3) * WATCH_H;
-        const needH = Math.max(stage1, stage2);
+        const needH = bfs ? TITLE_H + lines.length * LINE_H + 8 + (1 + 4 + FRONTIER_LINES + 1) * WATCH_H
+            : Math.max(stage1, stage2);
         // as large as the text size asks, smaller when it does not fit
         const scale = Math.min(s * CODE_ZOOM, box.w / needW, box.h / needH);
         inPanelScale(box, (b) => {
@@ -1218,18 +1337,20 @@
             const noteColor = isBool ? (note.startsWith('true') ? OK_COLOR : NO_COLOR) : '#ffc400';
             const lineTint = !isBool ? 'rgba(255, 196, 0, 0.22)'
                 : note.startsWith('true') ? 'rgba(61, 220, 95, 0.22)' : 'rgba(255, 77, 77, 0.25)';
-            const stage = !snapshot ? 0 : snapshot.line >= L.BT_START ? 2 : 1;
+            const stage = !snapshot ? 0 : !bfs && snapshot.line >= L.BT_START ? 2 : 1;
             let y = b.y + TITLE_H;
             const row = (fn) => { fn(y + LINE_H / 2); y += LINE_H; };
             const stageTitle = (n, text) => row((cy) => {
                 panelText(text, b.x + GUTTER, cy, 14, stage === n ? '#ffffff' : 'rgba(255, 255, 255, 0.45)', 'bold');
             });
             let noteY = null;
-            CODE_LINES.forEach((text, id) => {
+            lines.forEach((text, id) => {
                 // stage 2 appears once the search loop is over and the backtracking starts
-                if (id >= L.BT_START && stage !== 2) return;
-                if (id === L.INIT) stageTitle(1, 'Stage 1 – search until the target is popped');
-                if (id === L.BT_START) stageTitle(2, 'Stage 2 – backtrack the path');
+                if (!bfs) {
+                    if (id >= L.BT_START && stage !== 2) return;
+                    if (id === L.INIT) stageTitle(1, 'Stage 1 – search until the target is popped');
+                    if (id === L.BT_START) stageTitle(2, 'Stage 2 – backtrack the path');
+                }
                 row((cy) => {
                     const on = active.includes(id);
                     if (on) {
@@ -1270,7 +1391,7 @@
 
             // variables
             if (!snapshot) {
-                panelText('Search 0: the turn before its first A* search', b.x, y + 14, 14, 'rgba(255, 255, 255, 0.5)');
+                panelText(`Search 0: the turn before its first ${algoName()} search`, b.x, y + 14, 14, 'rgba(255, 255, 255, 0.5)');
                 return;
             }
             y += 8;
@@ -1368,6 +1489,14 @@
 
     function drawDebugMarks(snap) {
         const { line, vars } = snap;
+        if (isBfs()) {
+            if (line === B.PUSH_SOURCE) markCell(snap.source, CUR_COLOR, 'source', false);
+            if (line >= B.POP && line <= B.PUSH && vars.cur) markCell(vars.cur, CUR_COLOR, 'cur', false);
+            if (line >= B.FOR && line <= B.PUSH && vars.n) {
+                markCell(vars.n, line < B.COND ? N_COLOR : vars.ok ? OK_COLOR : NO_COLOR, 'n', true);
+            }
+            return;
+        }
         if (line === L.INIT || line === L.PUSH_SOURCE) markCell(snap.source, CUR_COLOR, 'source', false);
         if (line >= L.POP && line <= L.PUSH && vars.cur) markCell(vars.cur, CUR_COLOR, 'cur', false);
         if (line >= L.FOR && line <= L.PUSH && vars.n) {
@@ -1413,6 +1542,76 @@
         ctx.restore();
     }
 
+    // ---------------------------------------------------------------- frontier animation
+    // BFS: a cell pushed into the frontier flies from the board to its place at the end of
+    // the queue (when the frontier is shown). Its place waits for it, outlined; stepping
+    // back, or jumping further than one iteration, shows the queue as it is, unanimated.
+    const FLY_MS = 550;
+    let flights = [];      // {row, col, order, start, dur}
+    let flyPrev = null;    // {key, pushes}: the search and its push count last drawn
+    let flyFrame = 0;
+
+    const isFlying = (e) => flights.some((f) => f.order === e.order && performance.now() < f.start + f.dur);
+
+    function trackPushes(snapshot) {
+        const key = `${replayId}-${myId}-${viewOptions.algo}-${viewOptions.panel}-${state.turn}-${state.run}`;
+        const pushes = snapshot && snapshot.pushes !== undefined ? snapshot.pushes : 0;
+        const prev = flyPrev;
+        flyPrev = { key, pushes };
+        if (!prev || prev.key !== key || pushes < prev.pushes) { flights = []; return; }
+        if (pushes === prev.pushes || !isBfs() || !frontierOn() || pushes - prev.pushes > 4) return;
+        // while playing, done before the next step
+        const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
+        const now = performance.now();
+        snapshot.frontier.filter((e) => e.order >= prev.pushes).forEach((e, k) => {
+            flights.push({ row: e.row, col: e.col, order: e.order, start: now + k * dur * 0.25, dur });
+        });
+    }
+
+    // the place an entry will take, outlined
+    function drawSlot(x, y, w, h) {
+        ctx.save();
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 196, 0, 0.8)';
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 4);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawFlights() {
+        if (!flights.length) return;
+        const now = performance.now();
+        flights = flights.filter((f) => now < f.start + f.dur);
+        const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+        for (const f of flights) {
+            const p = (now - f.start) / f.dur;
+            if (p < 0) continue;
+            const slot = hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
+            if (!slot) continue;
+            const e = ease(Math.min(1, p));
+            // from the board cell to the queue, shrinking into the entry
+            const from = { x: cellX(f.col) + 6, y: cellY(f.row) + CELL / 2 - 26, w: CELL - 12, h: 52 };
+            const x = from.x + (slot.x - from.x) * e, y = from.y + (slot.y - from.y) * e;
+            const w = from.w + (slot.w - from.w) * e, h = from.h + (slot.h - from.h) * e;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = 'rgba(255, 196, 0, 0.95)';
+            ctx.beginPath();
+            ctx.roundRect(x, y, w, h, 6);
+            ctx.fill();
+            ctx.restore();
+            const label = cellText(f);
+            const size = Math.min(h * 0.6, 28);
+            panelText(label, x + w / 2, y + h / 2 + 1, size, '#1b1f27', 'bold', 'center', w - 8);
+        }
+        if (flights.length && !flyFrame) {
+            flyFrame = requestAnimationFrame(() => { flyFrame = 0; render(); });
+        }
+    }
+
     function render() {
         const turn = replay.turns[state.turn];
         const info = turnInfo(state.turn);
@@ -1423,10 +1622,10 @@
         if (run) {
             const finished = codeMode()
                 ? state.step >= lastStep(state.turn, state.run)
-                : state.iter === run.iterations;
+                : state.iter === lastIter(state.turn, state.run);
             snapshot = codeMode()
-                ? HSCore.aStarDebug(info.chars, info.player, run.target, state.step)
-                : HSCore.aStar(info.chars, info.player, run.target, state.iter);
+                ? (isBfs() ? HSCore.bfsDebug : HSCore.aStarDebug)(info.chars, info.player, run.target, state.step)
+                : (isBfs() ? HSCore.bfs : HSCore.aStar)(info.chars, info.player, run.target, state.iter);
             // Best target known at this step: after the previous searches, plus the
             // current one once it has finished.
             if (finished) best = run.best;
@@ -1440,16 +1639,19 @@
 
         const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange) : [];
         drawBoard(turn, info, snapshot, view.target, targetBoxes);
+        trackPushes(snapshot);
         hitboxes = [];
         drawHeader(best);
         if (viewOptions.tree) {
             if (codeMode()) drawCode(snapshot, view.target);
-            else drawTree(snapshot, view.target);
+            else if (!isBfs()) drawTree(snapshot, view.target);   // BFS keeps no parents: no tree
         }
-        if (viewOptions.frontier && !codeMode()) drawFrontier(snapshot);
+        if (frontierOn() && !codeMode()) drawFrontier(snapshot);
+        drawFlights();
         if (hover && hover.fromPanel) drawCellHighlight(hover);
-        // the Manhattan line is shown and hidden together with the tooltip (right click)
-        if (hover && tooltipEnabled && view.target && snapshot) {
+        // the Manhattan line is shown and hidden together with the tooltip (right click);
+        // BFS has no heuristic
+        if (hover && tooltipEnabled && view.target && snapshot && !isBfs()) {
             const i = hover.row * WIDTH + hover.col;
             if (snapshot.inFrontier[i] || snapshot.visited[i]) drawManhattanLine(hover, view.target);
         }
@@ -1479,6 +1681,7 @@
         const iters = lastIter(state.turn, state.run);
         $('turn-value').textContent = `${state.turn + 1} / ${replay.turns.length}`;
         $('run-value').textContent = `${state.run} / ${runs}`;
+        $('run-head').textContent = `${algoName()} search`;
         $('iter-value').textContent = state.run > 0 ? `${state.iter} / ${iters}` : '–';
 
         setSlider($('turn-slider'), 1, replay.turns.length, state.turn + 1);
@@ -1522,7 +1725,7 @@
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             const step = codeMode() ? `_step${state.step}` : '';
-            a.download = `hypersonic_${replay.gameId}_turn${state.turn + 1}_search${state.run}_iter${state.iter}${step}.png`;
+            a.download = `hypersonic_${replay.gameId}_${viewOptions.algo}_turn${state.turn + 1}_search${state.run}_iter${state.iter}${step}.png`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         }, 'image/png');
@@ -1629,7 +1832,7 @@
             const y = (e.clientY - rect.top) * (1080 / rect.height);
             const prev = hover;
             if (x < PANEL_WIDTH) {
-                const hit = hitboxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+                const hit = hitboxes.find((b) => !b.slot && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
                 hover = hit ? { row: hit.row, col: hit.col, x, y, fromPanel: true, fromTree: !!hit.tree } : null;
             } else {
                 const col = Math.floor((x - BOARD_X) / CELL);
@@ -1687,6 +1890,13 @@
 
         window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
+            // F1, F2, …: the algorithm (instead of the browser's help on F1)
+            const algo = Object.keys(ALGOS).find((a) => ALGOS[a].key === e.key);
+            if (algo && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+                e.preventDefault();
+                setAlgo(algo);
+                return;
+            }
             // Ctrl+Z undoes a drawing, Ctrl+Y (or Ctrl+Shift+Z) redoes it
             const lower = e.key.toLowerCase();
             if ((e.ctrlKey || e.metaKey) && !e.altKey && (lower === 'z' || lower === 'y')) {
@@ -1719,7 +1929,7 @@
             if (e.key === '0') { changeTextScale(0); return; }
             if (e.key === '`') { toggleSteps(); return; }
             if (e.key === 't' || e.key === 'T') { setViewOption('tree', !viewOptions.tree); return; }
-            if ('fFqQ'.includes(e.key)) { setViewOption('frontier', !viewOptions.frontier); return; }
+            if ('fFqQ'.includes(e.key)) { toggleFrontier(); return; }
             if (e.key === 'i' || e.key === 'I') { setViewOption('indices', !viewOptions.indices); return; }
             if (e.key === 'o' || e.key === 'O') { setViewOption('rewards', !viewOptions.rewards); return; }
             if (e.key === 'l' || e.key === 'L') {
@@ -1770,6 +1980,7 @@
             const params = new URLSearchParams(location.search);
             if (replayId) params.set('replay', replayId); else params.delete('replay');
             if (myId) params.set('player', String(myId)); else params.delete('player');
+            if (viewOptions.algo !== 'astar') params.set('algo', viewOptions.algo); else params.delete('algo');
             const search = params.toString();
             const step = codeMode() ? `-${state.step}` : '';
             history.replaceState(null, '',
@@ -1810,7 +2021,11 @@
         const coords = viewOptions.coords === 'rc'
             ? `(rowIdx=${row}, colIdx=${col})` : `(colIdx=${col}, rowIdx=${row})`;
         const head = `<div class="cell-head">${viewOptions.indices ? `${cellIndex(row, col)}: ` : ''}${coords}</div>`;
-        const rows = [
+        // BFS keeps only the visited flags
+        const rows = isBfs() ? [
+            ['Boxes in range', boxesInRange(row, col)],
+            ['Visited', yes(snap && snap.visited[i])],
+        ] : [
             ['Depth', depth >= 0 ? depth : '–'],
             ['Parent', snap && snap.parent[i] >= 0
                 ? cellLabel(Math.floor(snap.parent[i] / WIDTH), snap.parent[i] % WIDTH) : '–'],
@@ -2144,7 +2359,15 @@
         $('state-load').addEventListener('click', () => loadState($('state-select').value));
         $('state-delete').addEventListener('click', deleteState);
         syncViewInputs();
-        for (const [id, key] of [['show-tree', 'tree'], ['show-frontier', 'frontier'], ['show-indices', 'indices'], ['show-rewards', 'rewards'], ['show-laser', 'laser']]) {
+        $('show-frontier').addEventListener('change', (e) => {
+            if (e.target.checked !== frontierOn()) toggleFrontier();
+            e.target.blur();
+        });
+        $('algo').addEventListener('change', (e) => {
+            setAlgo(e.target.value);
+            e.target.blur();
+        });
+        for (const [id, key] of [['show-tree', 'tree'], ['show-indices', 'indices'], ['show-rewards', 'rewards'], ['show-laser', 'laser']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
                 e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
@@ -2315,7 +2538,7 @@
         }
     }
 
-    const stepText = (s) => `turn ${s.turn + 1} · search ${s.run} · iteration ${s.iter}` +
+    const stepText = (s) => `${(ALGOS[s.view && s.view.algo] || ALGOS.astar).name} · turn ${s.turn + 1} · search ${s.run} · iteration ${s.iter}` +
         (s.view && s.view.panel === 'code' && s.step !== undefined ? ` · line step ${s.step}` : '');
 
     // every state in the list: key 's<id>' (shared) or 'l<number>' (this browser only)
@@ -2453,6 +2676,10 @@
             $('player-select').value = String(myId);
         }
         Object.assign(viewOptions, migrateView({ ...s.view }));
+        if (!ALGOS[viewOptions.algo]) viewOptions.algo = 'astar';
+        if (!s.view || !s.view.algo) viewOptions.algo = 'astar';   // saved before the algorithms
+        flights = [];
+        flyPrev = null;
         storeViewOptions();
         syncViewInputs();
         const clamp = (v, max) => Math.min(Math.max(0, v), max);
