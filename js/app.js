@@ -543,29 +543,17 @@
             drawTargetBoxes(target, targetBoxes.length);
             ctx.fillStyle = TARGET_COLOR;
             ctx.fillRect(cellX(target.col), cellY(target.row), CELL, CELL);
-            // shown and hidden with the tooltip (right click)
+            // shown and hidden with the tooltip (double click)
             if (tooltipEnabled) drawBoxLines(target, targetBoxes);
         }
 
-        // cur, n, … of the search: under everything drawn on the cells (depths, arrows,
+        // c, n, … of the search: under everything drawn on the cells (depths, arrows,
         // players, names, indices, timers)
         if ((codeMode() || isBfs()) && snapshot && snapshot.line !== undefined) drawDebugMarks(snapshot);
 
-        // Depth of every cell the search has reached (frontier, visited, path)
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        if (snapshot) {
-            for (let row = 0; row < HEIGHT; ++row) {
-                for (let col = 0; col < WIDTH; ++col) {
-                    const depth = snapshot.depth[row * WIDTH + col];
-                    if (depth < 0) continue;
-                    outlinedText(String(depth), cellX(col) + CELL / 2, cellY(row) + CELL / 2 + 2,
-                        `bold ${ts(44)}px ${FONT}`, '#ffffff', '#000000', ts(6));
-                }
-            }
-        }
-
-        if (codeMode() && snapshot) drawParentArrows(snapshot);
+        // what the cells show (right click): depth, F, V, the arrows to the parents
+        if (snapshot) drawCellInfo(snapshot);
+        if (snapshot && cellInfo().parent) drawParentArrows(snapshot);
 
         // Players (facing the way they last moved) and their names
         for (const [type, owner, x, y] of turn.entities) {
@@ -648,7 +636,25 @@
         bfsFrontier: false,   // the frontier (queue) shown in BFS
         panel: 'tree',   // left panel: 'tree' (search tree) or 'code' (pseudo code with the debugger)
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
+        cellInfo: {},    // what the board cells show, per algorithm (right click; see cellInfo())
     };
+    // What the board cells can show (right click on a cell): the depth, F (in the frontier),
+    // V (visited), the arrow to the parent. BFS keeps no depth in its pseudo code.
+    const CELL_INFO = {
+        astar: { depth: true, f: false, v: false, parent: true },
+        bfs: { f: false, v: false, parent: false },
+    };
+    const cellInfo = () => ({ ...CELL_INFO[viewOptions.algo], ...(viewOptions.cellInfo || {})[viewOptions.algo] });
+    function setCellInfo(key) {
+        const info = cellInfo();
+        const keys = Object.keys(CELL_INFO[viewOptions.algo]);
+        if (key === 'none' || key === 'all') for (const k of keys) info[k] = key === 'all';
+        else info[key] = !info[key];
+        viewOptions.cellInfo = { ...viewOptions.cellInfo, [viewOptions.algo]: info };
+        storeViewOptions();
+        syncCellMenu();
+        render();
+    }
     // views stored before the queue was called the frontier
     function migrateView(v) {
         if (v && 'queue' in v) {
@@ -690,6 +696,7 @@
     }
 
     function syncViewInputs() {
+        syncCellMenu();
         $('show-tree').checked = viewOptions.tree;
         $('show-frontier').checked = frontierOn();
         $('algo').value = viewOptions.algo;
@@ -845,19 +852,19 @@
         return w;
     }
 
-    // BFS: the current cell (cur) above the queue, in a slot that is empty until the first
+    // BFS: the current cell (c) above the queue, in a slot that is empty until the first
     // pop; a popped cell flies into it from the front of the queue. Yellow when popped, blue
     // once visited, crossed out when it is a copy of a cell visited already (skipped).
     const CURRENT_H = 96;
     function drawCurrent(snapshot, x, y, w, h, size, tree) {
-        const cur = snapshot && snapshot.vars && snapshot.vars.cur;
+        const cur = snapshot && snapshot.vars && snapshot.vars.c;
         if (!cur || flights.some((f) => f.pop && performance.now() < f.start + f.dur)) {
             drawSlot(x + 0.5, y + 0.5, w - 1, h - 1);
             hitboxes.push({ x, y, w, h, slot: true, current: true });
             return;
         }
         const visited = !!snapshot.visited[cur.row * WIDTH + cur.col];
-        const skipped = !!snapshot.vars.curOld;
+        const skipped = !!snapshot.vars.cOld;
         ctx.fillStyle = skipped ? 'rgba(255, 255, 255, 0.1)' : visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, 4);
@@ -977,6 +984,7 @@
         // levels need (so leaves at different depths can share a column), every parent
         // centred over its first and last child. Positions are in node slots.
         const root = snapshot.source.row * WIDTH + snapshot.source.col;
+        if (snapshot.depth[root] < 0) return;   // BFS: the source is not pushed yet
         const pack = (i) => {
             const kids = children.get(i) || [];
             if (!kids.length) return { pos: new Map([[i, 0]]), contour: [[0, 0]] };
@@ -1121,7 +1129,7 @@
         if (!branch) return snapshot;
         const onPath = new Uint8Array(snapshot.onPath.length);
         for (const i of branch) onPath[i] = 1;
-        const flags = snapshot.flags.map((f, i) => (onPath[i] ? FLAG_PATH
+        const flags = snapshot.flags.map((f, i) => (onPath[i] ? FLAG_PATH : f !== FLAG_PATH ? f
             : snapshot.inFrontier[i] ? FLAG_FRONTIER : snapshot.visited[i] ? FLAG_VISITED : 0));
         return { ...snapshot, onPath, flags };
     }
@@ -1135,15 +1143,15 @@
         'g[source] ← 0',
         'frontier.push(source, h(source))',
         'while frontier is not empty:',
-        '  cur ← frontier.pop()',
-        '  if visited[cur]: continue',
-        '  visited[cur] ← true',
-        '  if cur = target: break',
-        '  for n in neighbours(cur):',
-        '    g ← g[cur] + 1',
+        '  c ← frontier.pop()',
+        '  if visited[c]: continue',
+        '  visited[c] ← true',
+        '  if c = target: break',
+        '  for n in neighbours(c):',
+        '    g ← g[c] + 1',
         '    if walkable(n) and not visited[n]',
         '       and (n ∉ frontier or g < g[n]):',
-        '      parent[n] ← cur',
+        '      parent[n] ← c',
         '      g[n] ← g',
         '      frontier.push(n, g + h(n))',
         'if target not reached: return -1',
@@ -1158,11 +1166,11 @@
         'bfs(source, target):',
         'frontier.push(source)',
         'while frontier is not empty:',
-        '  cur ← frontier.pop()',
-        '  if visited[cur]: continue',
-        '  visited[cur] ← true',
-        '  if cur = target: return true',
-        '  for n in neighbours(cur):',
+        '  c ← frontier.pop()',
+        '  if visited[c]: continue',
+        '  visited[c] ← true',
+        '  if c = target: return true',
+        '  for n in neighbours(c):',
         '    if walkable(n) and not visited[n]:',
         '      frontier.push(n)',
         'return false',
@@ -1175,7 +1183,7 @@
         keyword: '#ff9d5c', call: '#ffd75e', number: '#f78c6c', operator: '#89ddff',
         name: '#e8ecf2', comment: 'rgba(255, 255, 255, 0.45)',
     };
-    const CUR_COLOR = '#22d3ee';       // the cell popped by the search (cur)
+    const CUR_COLOR = '#22d3ee';       // the cell popped by the search (c)
     const N_COLOR = '#ffffff';         // the neighbour being looked at (n), before the check
     const OK_COLOR = '#3ddc5f';        // check passed / pushed into the frontier
     const NO_COLOR = '#ff4d4d';        // check failed
@@ -1207,9 +1215,9 @@
                 case B.ENTRY: return `target ${cellText(view.target)}`;
                 case B.PUSH_SOURCE: return cellText(snap.source);
                 case B.WHILE: return info.result ? `true (${info.size})` : 'false';
-                case B.POP: return cellText(vars.cur);
+                case B.POP: return cellText(vars.c);
                 case B.IF_VISITED: return yesNo(info.result, 'skip');
-                case B.SET_VISITED: return cellText(vars.cur);
+                case B.SET_VISITED: return cellText(vars.c);
                 case B.IF_TARGET: return yesNo(info.result, 'found');
                 case B.FOR: return `${cellText(vars.n)} ${DIR_NAMES[vars.dir]}`;
                 case B.COND: return yesNo(info.result);
@@ -1223,14 +1231,14 @@
             case L.INIT: return 'g = 0';
             case L.PUSH_SOURCE: return `f = ${info.f}`;
             case L.WHILE: return info.result ? `true (${info.size})` : 'false';
-            case L.POP: return `${cellText(vars.cur)}  f = ${vars.curF}`;
+            case L.POP: return `${cellText(vars.c)}  f = ${vars.cF}`;
             case L.IF_VISITED: return yesNo(info.result, 'skip');
-            case L.SET_VISITED: return cellText(vars.cur);
+            case L.SET_VISITED: return cellText(vars.c);
             case L.IF_TARGET: return yesNo(info.result, 'break');
             case L.FOR: return `${cellText(vars.n)} ${DIR_NAMES[vars.dir]}`;
             case L.NEW_G: return `g = ${vars.g}`;
             case L.COND: return yesNo(info.result);
-            case L.SET_PARENT: return info.oldParent ? `was ${cellText(info.oldParent)}` : cellText(vars.cur);
+            case L.SET_PARENT: return info.oldParent ? `was ${cellText(info.oldParent)}` : cellText(vars.c);
             case L.SET_G: return `g[n] = ${vars.g}`;
             case L.PUSH: return `f = ${vars.g} + ${vars.h} = ${vars.f}`;
             case L.FAIL: return info.result ? 'true → -1' : 'false';
@@ -1250,9 +1258,9 @@
         const rows = [];
         const { line, vars, info } = snap;
         if (isBfs()) {
-            // cur (the current slot, empty until the first pop) and the frontier first, so they
+            // c (the current slot, empty until the first pop) and the frontier first, so they
             // stay in place while the rows below come and go
-            rows.push(['cur', null, line === B.POP || line === B.SET_VISITED]);
+            rows.push(['c', null, line === B.POP || line === B.SET_VISITED]);
             if (frontierOn()) rows.push(['frontier', null, line === B.POP || line === B.PUSH || line === B.PUSH_SOURCE]);
             rows.push(['target', cellText(target), false]);
             if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === B.FOR]);
@@ -1271,7 +1279,7 @@
             if (line === L.RETURN) rows.push(['return', `${info.result} (path length)`, true]);
             return rows;
         }
-        if (vars.cur) rows.push(['cur', `${cellText(vars.cur)}   f = ${vars.curF}`, line === L.POP]);
+        if (vars.c) rows.push(['c', `${cellText(vars.c)}   f = ${vars.cF}`, line === L.POP]);
         if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === L.FOR]);
         if (vars.g !== undefined) rows.push(['g', String(vars.g), line === L.NEW_G]);
         if (vars.f !== undefined) rows.push(['f', `g + h(n) = ${vars.g} + ${vars.h} = ${vars.f}`, line === L.PUSH]);
@@ -1305,7 +1313,7 @@
             return { label, lw, fw, w: pad + lw + (queue ? 0 : 6 + fw) + pad };
         };
         // after a pop the chips slide left into the place it left
-        const popped = queue && snap.vars && snap.vars.cur;
+        const popped = queue && snap.vars && snap.vars.c;
         let cx = x + arrowW + (popped ? (chip(popped).w + gap) * queueSlide() : 0), line = 0;
         for (let k = 0; k < entries.length; ++k) {
             const e = entries[k];
@@ -1494,9 +1502,9 @@
                         WATCH_FONT - 1, FRONTIER_LINES);
                     continue;
                 }
-                if (name === 'cur' && value === null) {   // BFS: the current slot
+                if (name === 'c' && value === null) {   // BFS: the current slot
                     const font = WATCH_FONT - 1;
-                    const label = snapshot.vars.cur ? cellText(snapshot.vars.cur) : cellText({ row: 10, col: 10 });
+                    const label = snapshot.vars.c ? cellText(snapshot.vars.c) : cellText({ row: 10, col: 10 });
                     drawCurrent(snapshot, b.x + 8 + nameW + 14, y + 3, 6 + textWidth(label, font, 'bold') + 6,
                         WATCH_H - 6, font, false);
                     y += WATCH_H;
@@ -1509,10 +1517,50 @@
         }, scale);
     }
 
-    // Parent pointers on the board: from a cell to the cell it was reached from
+    // On every cell the search has reached, what the cell menu (right click) asks for: its
+    // depth, F when it is in the frontier, V when visited. One of them alone is big in the
+    // middle as the depths always were; more of them are smaller, on up to two lines.
+    function drawCellInfo(snapshot) {
+        const info = cellInfo();
+        const chosen = ['depth', 'f', 'v'].filter((k) => info[k]).length;
+        if (!chosen) return;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                const i = row * WIDTH + col;
+                const items = [];
+                if (info.depth && snapshot.depth[i] >= 0) items.push(String(snapshot.depth[i]));
+                if (info.f && snapshot.inFrontier[i]) items.push('F');
+                if (info.v && snapshot.visited[i]) items.push('V');
+                if (!items.length) continue;
+                // one line while it stays clear of the parent arrows, else the depth over F V
+                let size = ts(chosen === 1 ? 44 : 30);
+                let lines = [items.join(' ')];
+                ctx.font = `bold ${size}px ${FONT}`;
+                if (items.length > 1 && ctx.measureText(lines[0]).width > CELL * 0.56) {
+                    size = ts(26);
+                    lines = info.depth && snapshot.depth[i] >= 0 ? [items[0], items.slice(1).join(' ')] : items;
+                }
+                const lineH = size * 1.05;
+                lines.forEach((text, k) => {
+                    const y = cellY(row) + CELL / 2 + 2 + (k - (lines.length - 1) / 2) * lineH;
+                    outlinedText(text, cellX(col) + CELL / 2, y, `bold ${size}px ${FONT}`, '#ffffff', '#000000',
+                        ts(chosen === 1 ? 6 : 5));
+                });
+            }
+        }
+    }
+
+    // Parent pointers on the board: from a cell to the cell it was reached from (A*: the
+    // parent just set yellow; BFS: the one of the cell just pushed for the first time)
     function drawParentArrows(snap) {
-        const justSet = snap.line === L.SET_PARENT && snap.vars.n
-            ? snap.vars.n.row * WIDTH + snap.vars.n.col : -1;
+        let justSet = -1;
+        if (snap.vars && snap.vars.n) {
+            const ni = snap.vars.n.row * WIDTH + snap.vars.n.col;
+            const ci = snap.vars.c ? snap.vars.c.row * WIDTH + snap.vars.c.col : -1;
+            if (isBfs() ? snap.line === B.PUSH && snap.parent[ni] === ci : snap.line === L.SET_PARENT) justSet = ni;
+        }
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -1522,7 +1570,7 @@
             const row = Math.floor(i / WIDTH), col = i % WIDTH;
             const dr = Math.floor(p / WIDTH) - row, dc = (p % WIDTH) - col;
             const cx = cellX(col) + CELL / 2, cy = cellY(row) + CELL / 2;
-            const x1 = cx + dc * CELL * 0.3, y1 = cy + dr * CELL * 0.3;
+            const x1 = cx + dc * CELL * 0.36, y1 = cy + dr * CELL * 0.36;   // clear of the text in the middle
             const x2 = cx + dc * CELL * 0.68, y2 = cy + dr * CELL * 0.68;
             const color = i === justSet ? '#ffc400' : snap.onPath[i] ? NODE_COLORS[FLAG_PATH] : '#ffffff';
             const head = 11;
@@ -1548,7 +1596,7 @@
         ctx.restore();
     }
 
-    // cur, n and cell of the pseudo code on the board
+    // c, n and cell of the pseudo code on the board
     function markCell(cell, color, tag, dashed) {
         const x = cellX(cell.col), y = cellY(cell.row);
         ctx.save();
@@ -1583,14 +1631,14 @@
         const { line, vars } = snap;
         if (isBfs()) {
             if (line === B.PUSH_SOURCE) markCell(snap.source, CUR_COLOR, 'source', false);
-            if (line >= B.POP && line <= B.PUSH && vars.cur) markCell(vars.cur, CUR_COLOR, 'cur', false);
+            if (line >= B.POP && line <= B.PUSH && vars.c) markCell(vars.c, CUR_COLOR, 'c', false);
             if (line >= B.FOR && line <= B.PUSH && vars.n) {
                 markCell(vars.n, line < B.COND ? N_COLOR : vars.ok ? OK_COLOR : NO_COLOR, 'n', true);
             }
             return;
         }
         if (line === L.INIT || line === L.PUSH_SOURCE) markCell(snap.source, CUR_COLOR, 'source', false);
-        if (line >= L.POP && line <= L.PUSH && vars.cur) markCell(vars.cur, CUR_COLOR, 'cur', false);
+        if (line >= L.POP && line <= L.PUSH && vars.c) markCell(vars.c, CUR_COLOR, 'c', false);
         if (line >= L.FOR && line <= L.PUSH && vars.n) {
             const color = line < L.COND ? N_COLOR : vars.ok ? OK_COLOR : NO_COLOR;
             markCell(vars.n, color, 'n', true);
@@ -1637,7 +1685,7 @@
     // ---------------------------------------------------------------- frontier animation
     // BFS: a cell pushed into the frontier flies from the board to its place at the end of
     // the queue (when the frontier is shown), and a popped one from the front of the queue
-    // back to its cell, the new cur. A pushed cell's place waits for it, outlined; stepping
+    // back to its cell, the new c. A pushed cell's place waits for it, outlined; stepping
     // back, or jumping further than one iteration, shows the queue as it is, unanimated.
     const FLY_MS = 550;
     let flights = [];      // {pop, row, col, order, from, start, dur}; from: where a popped entry was
@@ -1669,7 +1717,7 @@
         const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
         const now = performance.now();
         let start = now;
-        const popped = snapshot.vars && snapshot.vars.cur;
+        const popped = snapshot.vars && snapshot.vars.c;
         if (pops === prev.pops + 1 && popped && front) {
             flights.push({ pop: true, row: popped.row, col: popped.col, from: front, start, dur });
             start += dur * 0.6;
@@ -1765,14 +1813,14 @@
         drawHeader(best);
         if (viewOptions.tree) {
             if (codeMode()) drawCode(snapshot, view.target);
-            else if (!isBfs()) drawTree(snapshot, view.target);   // BFS keeps no parents: no tree
+            else drawTree(snapshot, view.target);
         }
         if (frontierOn() && !codeMode()) drawFrontier(snapshot);
         const front = hitboxes.find((b) => b.order !== undefined);
         lastFront = front ? { x: front.x, y: front.y, w: front.w, h: front.h } : null;
         drawFlights();
         if (hover && hover.fromPanel) drawCellHighlight(hover);
-        // the Manhattan line is shown and hidden together with the tooltip (right click);
+        // the Manhattan line is shown and hidden together with the tooltip (double click);
         // BFS has no heuristic
         if (hover && tooltipEnabled && view.target && snapshot && !isBfs()) {
             const i = hover.row * WIDTH + hover.col;
@@ -2002,13 +2050,14 @@
             if (changed) render(); else updateTooltip();
         });
         canvas.addEventListener('mouseleave', () => { hover = null; render(); });
-        // right click hides the tooltip, the Manhattan line and the lines to the boxes; the
-        // next one shows them (the left button is the pen's)
+        // right click on a board cell: the menu of what the cells show
         canvas.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            tooltipEnabled = !tooltipEnabled;
-            render();
+            const { x, y } = stagePoint(e);
+            const col = Math.floor((x - BOARD_X) / CELL), row = Math.floor((y - BOARD_Y) / CELL);
+            if (x >= BOARD_X && row >= 0 && row < HEIGHT && col >= 0 && col < WIDTH) openCellMenu(x, y);
         });
+        bindCellMenu();
 
         $('turn-slider').addEventListener('input', (e) => {
             stop();
@@ -2049,7 +2098,7 @@
 
         window.addEventListener('keydown', (e) => {
             const ek = layoutKey(e);   // the key as on an English layout
-            if (ek === 'Escape') { toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
+            if (ek === 'Escape') { closeCellMenu(); toggleMenu(false); toggleSteps(false); toggleHelp(false); return; }
             // F1, F2, …: the algorithm (instead of the browser's help on F1)
             const algo = Object.keys(ALGOS).find((a) => ALGOS[a].key === ek);
             if (algo && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
@@ -2285,7 +2334,7 @@
         c.lineJoin = 'round';
         c.shadowColor = 'rgba(0, 0, 0, 0.6)';
         c.shadowBlur = 4;
-        for (const stroke of strokes) {
+        for (const stroke of pendingDot ? [...strokes, pendingDot.stroke] : strokes) {
             // a click's dot is twice as wide as the line, to be seen from afar
             c.lineWidth = stroke.points.length === 1 ? 2 * PEN_WIDTH : PEN_WIDTH;
             strokePath(c, stroke.points);
@@ -2363,6 +2412,24 @@
     }
 
     let penMoved = false;   // false until the pen moved: a plain click draws a dot
+    // A click's dot waits DOUBLE_CLICK_MS (drawn, not yet undoable): a second click on the
+    // same spot makes it a double click, which draws nothing and shows / hides the tooltip.
+    const DOUBLE_CLICK_MS = 400;
+    let pendingDot = null;   // { stroke, t, timer }
+    function commitDot() {
+        if (!pendingDot) return;
+        clearTimeout(pendingDot.timer);
+        const { stroke } = pendingDot;
+        pendingDot = null;
+        changeStrokes([...strokes, stroke]);
+    }
+
+    // double click: the tooltip, the Manhattan line and the lines to the boxes on / off
+    function toggleTooltip() {
+        tooltipEnabled = !tooltipEnabled;
+        render();
+    }
+
     function bindInk() {
         // the click that brings the window back into focus draws nothing
         let focusedAt = -Infinity;
@@ -2372,6 +2439,11 @@
             if (!document.hasFocus() || performance.now() - focusedAt < 300) return;
             canvas.setPointerCapture(e.pointerId);
             const p = stagePoint(e);
+            if (pendingDot) {
+                const d = pendingDot.stroke.points[0];
+                clearTimeout(pendingDot.timer);   // maybe a double click: decided on release
+                if (performance.now() - pendingDot.t > DOUBLE_CLICK_MS || Math.hypot(p.x - d.x, p.y - d.y) > 12) commitDot();
+            }
             pen = { points: [p], anchor: null, start: p };
             penMoved = false;
             tail = [];
@@ -2381,6 +2453,7 @@
             if (pen) {
                 if (!penMoved && Math.hypot(p.x - pen.start.x, p.y - pen.start.y) > 4) {
                     penMoved = true;
+                    commitDot();
                     changeStrokes([...strokes, pen]);
                     if (hover) { hover = null; render(); }   // no tooltip while drawing
                 }
@@ -2392,8 +2465,17 @@
             requestInk();
         });
         const endPen = (e) => {
-            // a click without dragging leaves a dot
-            if (pen && !penMoved && e.type === 'pointerup') changeStrokes([...strokes, pen]);
+            if (pen && !penMoved && e.type === 'pointerup') {
+                if (pendingDot && performance.now() - pendingDot.t > 2 * DOUBLE_CLICK_MS) commitDot();   // held too long
+                if (pendingDot) {   // the second click of a double click
+                    pendingDot = null;
+                    toggleTooltip();
+                } else {            // a click without dragging leaves a dot
+                    pendingDot = { stroke: pen, t: performance.now(), timer: setTimeout(() => { commitDot(); }, DOUBLE_CLICK_MS) };
+                }
+            } else {
+                commitDot();
+            }
             pen = null;
             requestInk();
         };
@@ -2421,10 +2503,12 @@
     }
 
     function clearInk() {
+        commitDot();
         if (strokes.length) changeStrokes([]);
     }
 
     function undoInk() {
+        commitDot();
         if (!undoStack.length || drawing()) return;
         redoStack.push(strokes);
         strokes = undoStack.pop();
@@ -2442,6 +2526,53 @@
         setViewOption('laser', on);   // the cursor follows in syncViewInputs
         tail = [];
         requestInk();
+    }
+
+    // ---------------------------------------------------------------- cell menu (right click)
+    function syncCellMenu() {
+        const menu = $('cellmenu');
+        if (!menu) return;
+        const info = cellInfo();
+        const keys = Object.keys(CELL_INFO[viewOptions.algo]);
+        for (const box of menu.querySelectorAll('input[data-info]')) {
+            const key = box.dataset.info;
+            box.parentElement.hidden = key !== 'none' && key !== 'all' && !keys.includes(key);
+            box.checked = key === 'none' ? keys.every((k) => !info[k])
+                : key === 'all' ? keys.every((k) => info[k]) : !!info[key];
+        }
+    }
+
+    function openCellMenu(x, y) {
+        const menu = $('cellmenu');
+        syncCellMenu();
+        menu.hidden = false;
+        // next to the mouse, kept on the stage
+        const w = menu.offsetWidth, h = menu.offsetHeight;
+        menu.style.left = `${Math.min(x + 6, 1910 - w)}px`;
+        menu.style.top = `${Math.min(y + 6, 1070 - h)}px`;
+    }
+
+    function closeCellMenu() {
+        const menu = $('cellmenu');
+        if (!menu || menu.hidden) return false;
+        menu.hidden = true;
+        return true;
+    }
+
+    function bindCellMenu() {
+        const menu = $('cellmenu');
+        menu.addEventListener('change', (e) => {
+            if (!e.target.dataset.info) return;
+            setCellInfo(e.target.dataset.info);
+            e.target.blur();   // the keys keep stepping the search
+        });
+        menu.addEventListener('contextmenu', (e) => e.preventDefault());
+        // a click anywhere else closes it (and draws nothing on the board)
+        window.addEventListener('pointerdown', (e) => {
+            if (menu.hidden || menu.contains(e.target)) return;
+            closeCellMenu();
+            if (e.target === canvas && e.button === 0) e.stopPropagation();
+        }, true);
     }
 
     // ---------------------------------------------------------------- shortcuts popup (H)

@@ -13,9 +13,15 @@ The board on the right:
 
 * Cell colours: yellow = frontier, blue = visited, green = on the shortest path,
   red = target cell of the current A* search. Every cell the search has reached shows
-  its depth. The target cell shows the boxes in its range (as the bot counts them) as
+  its depth and an arrow to its parent (the cell it was reached from). The target cell shows the boxes in its range (as the bot counts them) as
   small crates laid out like dice pips, under the red fill, and thin brown dashed lines
   run from a dot in its centre to those boxes.
+* **What the cells show** – a right click on a board cell opens a menu of checkboxes:
+  *Nothing*, *All*, *Depth* (A* only), *F – in the frontier*, *V – visited* and
+  *Parent arrow*, remembered per algorithm (A*: depth and parent arrows, BFS: nothing).
+  One of depth / F / V alone is drawn big in the middle of the cell; more of them are
+  smaller, on one line, or the depth over `F V` when one line would run into the arrows.
+  `Esc` or a click elsewhere closes the menu.
 * Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
   in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
   the search tree and the frontier name cells by their index (the frontier adds the cell
@@ -54,26 +60,31 @@ states.
 
 * `F1` **A\*** – the lesson bot, with everything described above.
 * `F2` **BFS** – breadth-first search: the frontier is a simple queue (first in, first
-  out). The source is pushed; every iteration pops the next cell (`cur`), marks it
+  out). The source is pushed; every iteration pops the next cell (`c`), marks it
   visited (blue) and pushes its walkable neighbours that are not visited yet (coloured
   like the frontier while they wait in the queue), until the
   queue is empty or the popped cell is the target. A cell can be pushed more than once
   before it is popped; a copy popped after its cell was visited is skipped (crossed out
-  in the queue). There is no depth, priority, parent or path: no search tree, no depths
-  on the board, no Manhattan line, and the tooltip keeps only the boxes in range and the
-  in frontier and visited flags. The frontier is hidden on every switch to BFS (`F` shows it, apart from
+  in the queue). There is no priority or path: no Manhattan line, and the tooltip keeps
+  only the boxes in range and the in frontier and visited flags. The pseudo code keeps no
+  parents, but the **search tree** is built all the same: every cell hangs under the cell
+  that pushed it first (that copy is popped first, the queue being first in, first out),
+  so the tree grows with every first push and its levels are the distances from the
+  source. Hovering a node shows its branch in green, like in A*. On the board BFS shows
+  nothing on the cells until chosen with a right click (F, V, parent arrows: the arrow
+  of a cell just pushed for the first time is yellow). The frontier is hidden on every switch to BFS (`F` shows it, apart from
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search
   starts with the queue empty, so the source is the first cell to fly in. Above the queue,
-  **Current** holds `cur`: an empty dashed slot until the first pop, then the popped cell,
+  **Current** holds `c`: an empty dashed slot until the first pop, then the popped cell,
   which flies into it from the front of the queue (the entry itself, while the rest of the
   queue slides up into its place) – yellow when popped (its board cell stays orange
   until it is marked visited), blue once marked visited, crossed out when it is a copy of a cell visited already (skipped). In the
-  pseudo code `cur` is the first variable, drawn the same way. The pseudo code
+  pseudo code `c` is the first variable, drawn the same way. The pseudo code
   is BFS's own.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board
-  (`source`, `cur`, `n`: white while looked at, green when pushed, red when turned down):
+  (`source`, `c`, `n`: white while looked at, green when pushed, red when turned down):
   the search-tree view stops at the start, every push, every pop, marking the popped cell
   visited (or skipping a copy of a visited one), every neighbour looked at (`n` only
   outlined), then pushed (orange, flying into the queue) or turned down (red), and the end; the pseudo code at every line. `Shift` + arrows go iteration by
@@ -93,20 +104,20 @@ in place of the search tree, and steps through it **line by line** like a debugg
   the backtracking starts.
 
 The line just executed is highlighted (green / red for a condition that held / failed),
-with its value at the end of the line (`cur`, `n`, `g`, `f = g + h`, true / false…).
+with its value at the end of the line (`c`, `n`, `g`, `f = g + h`, true / false…).
 Below the code, **Variables** shows first the **`frontier`** (so it stays in place while
 the other rows come and go): its entries `(cell) f` in the order they will be popped (▶
 marks the next one, outdated copies are crossed out, the entry just pushed is outlined in
-green; up to three lines, then "+ N more"). Then `target`, `cur`, `n` (and its direction),
+green; up to three lines, then "+ N more"). Then `target`, `c`, `n` (and its direction),
 `g`, `f` and each part of the neighbour check (`walkable(n) ✓ not visited[n] ✓
 n ∉ frontier ✓`, or `g < g[n]` for a frontier cell). While
 backtracking it shows `target`, `cell` and the result. There is no separate Frontier
 panel in this mode, so the code gets the whole width of the panel. The board follows:
 
-* `cur` (cyan), `n` (dashed: white, then green / red with the check's result), `cell`
+* `c` (cyan), `n` (dashed: white, then green / red with the check's result), `cell`
   (magenta, while backtracking) and `source` (at the start) are outlined on the board;
 * every reached cell has an **arrow to its parent** (yellow when just set, green on the
-  path); depths, flags and the frontier change line by line.
+  path; the right-click menu turns them off); depths, flags and the frontier change line by line.
 
 Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
 `while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
@@ -133,7 +144,7 @@ uses the whole width of the panel. The browser remembers these choices.
   heuristic (Manhattan distance to the target), priority, boxes in range (empty cells),
   A* flags (frontier, visited, on path, target), plus the bomb (timer, range) and player
   (bombs left, range) on it. For frontier and visited cells the Manhattan path from the
-  cell to the target is drawn as a red line. A right click hides the tooltip, the line
+  cell to the target is drawn as a red line. A double click hides the tooltip, the line
   and the dashed lines to the boxes; the next one shows them again.
 * **Steps** window (faint slider icon in the top left corner, or `` ` ``): a slider with
   step buttons (⏮ ⏭) for the turn, the A* search and the A* iteration, plus a
@@ -174,8 +185,10 @@ uses the whole width of the panel. The browser remembers these choices.
   (pressing `Shift` in the middle of a stroke straightens the rest of it). The drawings
   stay while you step through the replay; `Ctrl+Z` undoes the last one, `Ctrl+Y` (or
   `Ctrl+Shift+Z`) redoes it, and `Delete` (or `C`) clears them all – a clear can be undone
-  too. A left click without dragging draws a dot (not the click that brings the browser window back into focus); the tooltip is toggled with the right
-  button.
+  too. A left click without dragging draws a dot (not the click that brings the browser window back into focus); a
+  double click draws nothing and toggles the tooltip instead (the first click's dot waits
+  0.4 s for a second click before it stays). A right click on a cell opens the menu of
+  what the cells show.
 * The current step is kept in the URL hash (`#turn-search-iteration`, search 0 = the
   turn before its first search).
 * `?replay=<gameId>` opens any replay (bundled, or downloaded as described below;

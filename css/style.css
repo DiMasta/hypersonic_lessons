@@ -396,6 +396,60 @@ html, body {
     cursor: default;
 }
 
+/* What the cells show: right click on a board cell (HTML, so never in the saved PNG) */
+#cellmenu {
+    position: absolute;
+    min-width: 300px;
+    padding: 10px 0;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 24px;
+    color: #fff;
+    background: #272e3a;
+    border: 2px solid #fff;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+    cursor: default;
+    z-index: 50;
+}
+
+#cellmenu[hidden],
+#cellmenu label[hidden] {
+    display: none;
+}
+
+#cellmenu .cellmenu-head {
+    padding: 4px 20px 10px;
+    font-size: 18px;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+#cellmenu label {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 20px;
+    cursor: pointer;
+}
+
+#cellmenu label:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+#cellmenu input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: #3484ff;
+    cursor: pointer;
+}
+
+#cellmenu hr {
+    margin: 6px 0;
+    border: none;
+    border-top: 2px solid rgba(255, 255, 255, 0.3);
+}
+
 /* Short message, e.g. after Ctrl+S (HTML, so never in the saved PNG) */
 #toast {
     position: absolute;

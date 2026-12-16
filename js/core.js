@@ -313,10 +313,10 @@
             frontier.pop();
             ++iterations;
             const ci = idx(top.r, top.c);
-            vars.cur = cellOf(ci);
-            vars.curF = top.h;
+            vars.c = cellOf(ci);
+            vars.cF = top.h;
             delete vars.n; delete vars.g; delete vars.h; delete vars.f; delete vars.ok;
-            if (at(LINE.POP, { popped: vars.cur, f: top.h })) return result;
+            if (at(LINE.POP, { popped: vars.c, f: top.h })) return result;
             const old = !!visited[ci];
             if (at(LINE.IF_VISITED, { result: old })) return result;
             if (old) continue;   // outdated copy: the cell was expanded already
@@ -329,7 +329,7 @@
 
             for (let d = 0; d < DIR_CHANGE.length; ++d) {
                 const nr = top.r + DIR_CHANGE[d][0], nc = top.c + DIR_CHANGE[d][1];
-                if (!isValid(nr, nc)) continue;     // neighbours(cur): the cells on the board
+                if (!isValid(nr, nc)) continue;     // neighbours(c): the cells on the board
                 const ni = idx(nr, nc);
                 vars.n = { row: nr, col: nc };
                 vars.dir = d;
@@ -395,8 +395,9 @@
         IF_TARGET: 6, FOR: 7, COND: 8, PUSH: 9, FAIL: 10,
     };
 
-    // the state of a BFS in the shape of the A* snapshots (no depth, parent or path)
-    function bfsSnapshot(visited, queue, head, source, extra) {
+    // the state of a BFS in the shape of the A* snapshots (no path); tree = { parent, depth,
+    // linked }: the search tree, every cell under the cell that pushed it first
+    function bfsSnapshot(visited, queue, head, source, tree, extra) {
         const N = HEIGHT * WIDTH;
         const inFrontier = new Uint8Array(N);
         const frontier = [];
@@ -408,8 +409,8 @@
         }
         const flags = new Uint8Array(N);
         // visited cells blue, the cells waiting in the queue in the frontier colour, and so
-        // is the cell just popped (cur) until it is marked visited
-        const cur = extra.vars && extra.vars.cur ? extra.vars.cur.row * WIDTH + extra.vars.cur.col : -1;
+        // is the cell just popped (c) until it is marked visited
+        const cur = extra.vars && extra.vars.c ? extra.vars.c.row * WIDTH + extra.vars.c.col : -1;
         for (let i = 0; i < N; ++i) {
             flags[i] = visited[i] ? FLAG_VISITED : inFrontier[i] || i === cur ? FLAG_FRONTIER : FLAG_NONE;
         }
@@ -418,14 +419,33 @@
             visited: Uint8Array.from(visited),
             inFrontier,
             onPath: new Uint8Array(N),
-            depth: new Array(N).fill(-1),
-            parent: new Array(N).fill(-1),
-            linked: new Array(N).fill(-1),
+            depth: Array.from(tree.depth),
+            parent: Array.from(tree.parent),
+            linked: Array.from(tree.linked),
             frontier,
             pathLength: -1,
             source: { row: source.row, col: source.col },
             ...extra,
         };
+    }
+
+    // The BFS search tree. The pseudo code keeps no parents: a cell hangs under the cell
+    // that pushed it first, which is the copy popped first (FIFO), so the one it is reached from.
+    function bfsTree(source) {
+        const N = HEIGHT * WIDTH;
+        const tree = {
+            parent: new Int32Array(N).fill(-1),
+            depth: new Int32Array(N).fill(-1),
+            linked: new Int32Array(N).fill(-1),
+            links: 0,
+        };
+        tree.add = (from, to) => {
+            if (tree.depth[to] >= 0) return;   // pushed before
+            tree.parent[to] = from;
+            tree.depth[to] = from < 0 ? 0 : tree.depth[from] + 1;
+            tree.linked[to] = tree.links++;
+        };
+        return tree;
     }
 
     /** BFS with snapshots like aStar(): `stopAt` = the state at the start of that iteration. */
@@ -438,10 +458,12 @@
         let iterations = 0;
         let found = false;
         let current = null;
-        const snapshot = (final) => bfsSnapshot(visited, queue, head, source,
+        const tree = bfsTree(source);
+        const snapshot = (final) => bfsSnapshot(visited, queue, head, source, tree,
             { iterations, found, final, current, pushes: pushCount });
 
         queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        tree.add(-1, idx(source.row, source.col));
         while (head < queue.length) {
             if (stopAt === iterations) return snapshot(false);
             ++iterations;
@@ -459,6 +481,7 @@
                 if (!isValid(nr, nc)) continue;
                 if (walkable(chars[nr][nc]) && !visited[idx(nr, nc)]) {
                     queue.push({ r: nr, c: nc, order: pushCount++ });
+                    tree.add(ci, idx(nr, nc));
                 }
             }
         }
@@ -487,7 +510,8 @@
         let found = false;
         let result = null;
 
-        const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source,
+        const tree = bfsTree(source);
+        const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source, tree,
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
@@ -501,6 +525,7 @@
         const ti = idx(target.row, target.col);
         if (at(B.ENTRY)) return result;
         queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        tree.add(-1, idx(source.row, source.col));
         if (at(B.PUSH_SOURCE, { pushed: source, order: 0 })) return result;
 
         for (;;) {
@@ -512,10 +537,10 @@
             const top = queue[head++];
             ++iterations;
             const ci = idx(top.r, top.c);
-            vars.cur = cellOf(ci);
-            vars.curOld = !!visited[ci];   // a copy of a cell visited already (to be skipped)
+            vars.c = cellOf(ci);
+            vars.cOld = !!visited[ci];   // a copy of a cell visited already (to be skipped)
             delete vars.n; delete vars.ok;
-            if (at(B.POP, { popped: vars.cur })) return result;
+            if (at(B.POP, { popped: vars.c })) return result;
             const old = !!visited[ci];
             if (at(B.IF_VISITED, { result: old })) return result;
             if (old) continue;
@@ -527,7 +552,7 @@
 
             for (let d = 0; d < DIR_CHANGE.length; ++d) {
                 const nr = top.r + DIR_CHANGE[d][0], nc = top.c + DIR_CHANGE[d][1];
-                if (!isValid(nr, nc)) continue;     // neighbours(cur): the cells on the board
+                if (!isValid(nr, nc)) continue;     // neighbours(c): the cells on the board
                 vars.n = { row: nr, col: nc };
                 vars.dir = d;
                 delete vars.ok;
@@ -540,6 +565,7 @@
                 if (!ok) continue;
                 const order = pushCount++;
                 queue.push({ r: nr, c: nc, order });
+                tree.add(ci, idx(nr, nc));
                 if (at(B.PUSH, { pushed: vars.n, order })) return result;
             }
         }
