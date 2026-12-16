@@ -560,6 +560,9 @@
             if (type !== 0) continue;
             drawPlayer(owner, x, y, (facings[state.turn] || [])[owner] || 'DOWN');
         }
+        // centred (also the bomb timers and the frame's coordinates below)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         for (const [type, owner, x, y] of turn.entities) {
             if (type !== 0) continue;
             const name = (replay.names && replay.names[owner]) || `Player ${owner}`;
