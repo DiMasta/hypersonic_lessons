@@ -2229,9 +2229,10 @@
             const lineSteps = usesSteps() && !e.shiftKey;
             if (key === 'ArrowRight' || key === 'd') action = lineSteps ? 'next-step' : 'next-iter';
             else if (key === 'ArrowLeft' || key === 'a') action = lineSteps ? 'prev-step' : 'prev-iter';
+            else if (key === 'w' && e.shiftKey) action = 'next-turn';     // Shift+W / Shift+S: the turns
+            else if (key === 's' && e.shiftKey) action = 'prev-turn';
             else if (key === 'ArrowUp' || key === 'w') action = 'next-run';
             else if (key === 'ArrowDown' || key === 's') action = 'prev-run';
-            else if (ek === ' ') action = e.shiftKey ? 'prev-turn' : 'next-turn';
             else if (ek === 'PageDown') action = 'next-turn';
             else if (ek === 'PageUp') action = 'prev-turn';
             if (!action) return;
@@ -2743,13 +2744,13 @@
         for (const [id, key] of [['show-tree', 'tree'], ['show-indices', 'indices'], ['show-rewards', 'rewards'], ['show-laser', 'laser']]) {
             $(id).addEventListener('change', (e) => {
                 setViewOption(key, e.target.checked);
-                e.target.blur();   // keys (Space, arrows) keep stepping instead of toggling the box
+                e.target.blur();   // keys (arrows) keep stepping instead of toggling the box
             });
         }
         for (const [id, step] of [['text-smaller', -0.1], ['text-larger', 0.1], ['text-size', 0]]) {
             $(id).addEventListener('click', (e) => {
                 changeTextScale(step);
-                e.currentTarget.blur();   // Space keeps stepping instead of pressing the button again
+                e.currentTarget.blur();   // the keys keep stepping instead of pressing the button again
             });
         }
         $('panel-mode').addEventListener('change', (e) => {

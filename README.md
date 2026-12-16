@@ -123,7 +123,7 @@ panel in this mode, so the code gets the whole width of the panel. The board fol
   path; the right-click menu turns them off); depths, flags and the frontier change line by line.
 
 Keys: `→` / `←` next / previous line, `Shift+→` / `Shift+←` next / previous iteration (the
-`while` check), `↑` / `↓` and `Space` as in tree mode. The Steps window gets a fourth row,
+`while` check), `↑` / `↓` and `Shift+W` / `Shift+S` as in tree mode. The Steps window gets a fourth row,
 *Pseudo-code line*, with its own slider and ▶ (line by line). The header stays the same as in
 tree mode; the URL hash gets the line step
 (`#turn-search-iteration-line`). Switching between the two modes keeps the point of the
@@ -173,7 +173,7 @@ uses the whole width of the panel. The browser remembers these choices.
     drawings (without the windows, the tooltip and the laser pointer).
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
-  `Space` next turn (`Shift+Space` or `PageUp` previous turn, `PageDown` next turn),
+  `Shift+W` next turn (`Shift+S` or `PageUp` previous turn, `PageDown` next turn),
   `` ` `` Steps window, `Ctrl+S` save the current state, `Ctrl+C` copy the view as an image (like *Save PNG*, with the drawings; to paste into slides), `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
   tree / the frontier / the cell indices / the rewards (power-ups), `L` switches the tree layout, `+` / `-` larger /
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /
