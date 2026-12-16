@@ -1781,7 +1781,6 @@
     // place waits for it, outlined; stepping back, or jumping further than one iteration,
     // shows the frontier as it is, unanimated.
     const FLY_MS = 550;
-    const SIFT_MS = 500;   // A*: a pushed entry rising from the end to its place
     let flights = [];      // {pop, row, col, order, from, start, dur}; from: where a popped entry was
     let flyPrev = null;    // {key, pushes, pops}: the search and its counts last drawn
     let flyFrame = 0;
@@ -1790,29 +1789,39 @@
     const isFlying = (e) => flights.some((f) => !f.pop && f.order === e.order && performance.now() < f.start + f.dur);
     const flying = () => flights.some((f) => !f.pop && performance.now() < f.start + f.dur);
     // A*: after its flight to the end of the frontier, a pushed cell rises to its place
-    // (sift, after the flight); a flight is over when both are
+    // one entry at a time: `swaps` swaps of `swapMs` each (sift = all of them), after the
+    // flight; a flight is over when both are
+    const SWAP_MS = 280;       // one swap with the entry above
+    const SIFT_MAX_MS = 2200;  // a long way up goes faster
     const flightEnd = (f) => f.start + f.dur + (f.sift || 0);
-    const siftDone = (f, now) => (!f.sift ? 1 : Math.min(1, Math.max(0, easeInOut((now - f.start - f.dur) / f.sift))));
 
     // The row each frontier entry is drawn on (fractional while moving). An entry pushed
     // into A*'s frontier first takes the end – the entries after its place keep theirs,
-    // one row up – then rises to its place while they slide down one row each.
+    // one row up – then swaps with the entry above it, one after the other, until it is
+    // in its place: each entry it passes slides down one row while it passes.
     // rowOf(k) for entries[k]; rowOf.rising(k): entries[k] is rising.
     function frontierRows(entries) {
         const now = performance.now();
         const index = new Map(entries.map((e, k) => [e.order, k]));
         const moving = flights
-            .filter((f) => !f.pop && f.sift && now < flightEnd(f) && index.has(f.order))
+            .filter((f) => !f.pop && f.swaps && now < flightEnd(f) && index.has(f.order))
             .sort((a, b) => a.order - b.order)
-            .map((f) => ({ k: index.get(f.order), done: siftDone(f, now) }));
-        const settled = (k) => k - moving.reduce((a, m) => a + (m.k < k ? 1 - m.done : 0), 0);
+            .map((f) => {
+                // rows risen so far: whole swaps done, the current one eased
+                const t = Math.max(0, Math.min(f.swaps, (now - f.start - f.dur) / f.swapMs));
+                const whole = Math.floor(t);
+                return { k: index.get(f.order), up: whole >= f.swaps ? f.swaps : whole + easeInOut(t - whole), swaps: f.swaps };
+            });
+        const still = (j) => !moving.some((m) => m.k === j);
+        // entries in place after k: the entry passed first is the last one
+        const after = (k) => entries.reduce((a, e, j) => a + (j > k && still(j) ? 1 : 0), 0);
         const rowOf = (k) => {
             const r = moving.findIndex((m) => m.k === k);
-            if (r < 0) return settled(k);
-            const end = entries.length - moving.length + r;
-            return end + (settled(k) - end) * moving[r].done;
+            if (r >= 0) return entries.length - moving.length + r - moving[r].up;
+            const s = after(k);   // the swap that passes entries[k]
+            return k - moving.reduce((a, m) => a + (m.k < k ? 1 - Math.min(1, Math.max(0, m.up - s)) : 0), 0);
         };
-        rowOf.rising = (k) => moving.some((m) => m.k === k && m.done > 0 && m.done < 1);
+        rowOf.rising = (k) => moving.some((m) => m.k === k && m.up > 0 && m.up < m.swaps);
         return rowOf;
     }
     const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
@@ -1833,11 +1842,12 @@
         flyPrev = { key, pushes, pops };
         if (!prev || prev.key !== key || pushes < prev.pushes || pops < prev.pops) { flights = []; return; }
         // A*'s pseudo code shows c as a value, not a slot: no flights there
-        if (!frontierOn() || (!isBfs() && codeMode())) return;
+        if (!snapshot || !frontierOn() || (!isBfs() && codeMode())) return;   // search 0: no search
         // while playing, done before the next step (A*: the flight and the rise together)
         let dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
-        const sift = isBfs() || codeMode() ? 0 : playback.mode ? dur * 0.45 : SIFT_MS;
-        if (sift && playback.mode) dur *= 0.55;
+        const sifts = !isBfs() && !codeMode();
+        const siftBudget = playback.mode ? dur * 0.45 : SIFT_MAX_MS;
+        if (sifts && playback.mode) dur *= 0.55;
         const now = performance.now();
         let start = now;
         const popped = snapshot.vars && snapshot.vars.c;
@@ -1847,9 +1857,12 @@
         }
         if (pushes === prev.pushes || pushes - prev.pushes > 4) return;
         snapshot.frontier.filter((e) => e.order >= prev.pushes).forEach((e, k) => {
-            // A*: rising only when its place is not the end
-            const rise = sift && snapshot.frontier.indexOf(e) < snapshot.frontier.length - 1 ? sift : 0;
-            flights.push({ row: e.row, col: e.col, f: e.f, order: e.order, start: start + k * dur * 0.25, dur, sift: rise });
+            // A*: one swap for every entry already there that it goes before
+            const swaps = !sifts ? 0
+                : snapshot.frontier.slice(snapshot.frontier.indexOf(e) + 1).filter((x) => x.order < prev.pushes).length;
+            const swapMs = swaps ? Math.min(SWAP_MS, siftBudget / swaps) : 0;
+            flights.push({ row: e.row, col: e.col, f: e.f, order: e.order, start: start + k * dur * 0.25, dur,
+                swaps, swapMs, sift: swaps * swapMs });
         });
     }
 
