@@ -1749,11 +1749,12 @@
     }
 
     // Manhattan path (horizontal, then vertical) from the hovered cell to the A* target
-    function drawManhattanLine(from, to) {
+    function drawManhattanLine(from, to, alpha = 1) {
         const cx = (col) => cellX(col) + CELL / 2;
         const cy = (row) => cellY(row) + CELL / 2;
         const points = [[cx(from.col), cy(from.row)], [cx(to.col), cy(from.row)], [cx(to.col), cy(to.row)]];
         ctx.save();
+        ctx.globalAlpha = alpha;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         for (const [color, width] of [['#000000', 14], [HOVER_COLOR, 8]]) {
@@ -1958,6 +1959,16 @@
         if (frontierOn() && !codeMode()) drawFrontier(snapshot);
         const front = hitboxes.find((b) => b.order !== undefined);
         lastFront = front ? { x: front.x, y: front.y, w: front.w, h: front.h } : null;
+        // A*: while a pushed cell goes into the frontier, its h – the Manhattan line to the
+        // target – fades in and out (under the flying cell)
+        if (!isBfs() && view.target) {
+            const now = performance.now();
+            for (const f of flights) {
+                if (f.pop || now < f.start || now >= flightEnd(f)) continue;
+                const p = (now - f.start) / (flightEnd(f) - f.start);
+                drawManhattanLine(f, view.target, Math.min(1, p / 0.2, (1 - p) / 0.2));
+            }
+        }
         drawFlights();
         if (hover && hover.fromPanel) drawCellHighlight(hover);
         // the Manhattan line is shown and hidden together with the tooltip (double click);

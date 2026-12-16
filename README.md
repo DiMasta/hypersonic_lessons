@@ -60,7 +60,8 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   pushed (orange, flying from the board into the empty dashed place at the end of the
   frontier – in A* it then rises from there to the place its priority gives it, one
   entry at a time: it swaps with the entry above it, then the next, each sliding down
-  a row as it is passed) or turned down (red), A*'s path traced back from the target cell by cell (`cell` in magenta), and the
+  a row as it is passed; meanwhile its `h`, the red Manhattan line from the cell to the
+  target, fades in and out) or turned down (red), A*'s path traced back from the target cell by cell (`cell` in magenta), and the
   end. A popped cell flies from the front of the frontier into **Current** (an empty
   dashed slot until the first pop) while the rest slides up – yellow when popped (its
   board cell stays orange until it is marked visited), blue once visited. `Shift` +
