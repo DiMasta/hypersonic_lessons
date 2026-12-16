@@ -2230,7 +2230,9 @@
             }
             if (ek === 'x' || ek === 'X') { setViewOption('coords', viewOptions.coords === 'rc' ? 'xy' : 'rc'); return; }
             let action = null;
-            const key = ek.length === 1 ? ek.toLowerCase() : ek;   // W A S D = the arrows
+            // W A S D = the arrows; a presentation clicker's next / previous (PageDown /
+            // PageUp) = D / A
+            const key = ek === 'PageDown' ? 'd' : ek === 'PageUp' ? 'a' : ek.length === 1 ? ek.toLowerCase() : ek;
             // pseudo code: the arrows step line by line, with Shift iteration by iteration
             const lineSteps = usesSteps() && !e.shiftKey;
             if (key === 'ArrowRight' || key === 'd') action = lineSteps ? 'next-step' : 'next-iter';
@@ -2239,8 +2241,6 @@
             else if (key === 's' && e.shiftKey) action = 'prev-turn';
             else if (key === 'ArrowUp' || key === 'w') action = 'next-run';
             else if (key === 'ArrowDown' || key === 's') action = 'prev-run';
-            else if (ek === 'PageDown') action = 'next-turn';
-            else if (ek === 'PageUp') action = 'prev-turn';
             if (!action) return;
             e.preventDefault();
             stop();

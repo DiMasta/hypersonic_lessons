@@ -173,7 +173,8 @@ uses the whole width of the panel. The browser remembers these choices.
     drawings (without the windows, the tooltip and the laser pointer).
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
-  `Shift+W` next turn (`Shift+S` or `PageUp` previous turn, `PageDown` next turn),
+  `Shift+W` / `Shift+S` next / previous turn, a presentation clicker's next / previous
+  buttons (`PageDown` / `PageUp`) work like `D` / `A`,
   `Space` play / pause from the current state iteration by iteration, on through the
   searches and the turns (the iteration ▶ of the Steps window; any step key pauses it),
   `` ` `` Steps window, `Ctrl+S` save the current state, `Ctrl+C` copy the view as an image (like *Save PNG*, with the drawings; to paste into slides), `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
