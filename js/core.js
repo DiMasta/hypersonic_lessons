@@ -387,12 +387,13 @@
     /*
      * Breadth-first search, the first lesson on the way to A*: the frontier is a simple
      * queue (first in, first out), there is no g, h, parent or path, only the visited
-     * flag. A cell is marked visited when it is popped; a cell can be pushed more than
-     * once before that, so a copy popped after the cell was visited is skipped.
+     * flag. A cell is marked visited when it is popped, and a cell already in the frontier
+     * is not pushed again, so the queue never holds a cell twice. Lines 7 and 8 are one
+     * condition.
      */
     const BFS_LINE = {
-        ENTRY: 0, PUSH_SOURCE: 1, WHILE: 2, POP: 3, IF_VISITED: 4, SET_VISITED: 5,
-        IF_TARGET: 6, FOR: 7, COND: 8, PUSH: 9, FAIL: 10,
+        ENTRY: 0, PUSH_SOURCE: 1, WHILE: 2, POP: 3, SET_VISITED: 4,
+        IF_TARGET: 5, FOR: 6, COND: 7, PUSH: 9, FAIL: 10,
     };
 
     // the state of a BFS in the shape of the A* snapshots (no path); tree = { parent, depth,
@@ -459,29 +460,30 @@
         let found = false;
         let current = null;
         const tree = bfsTree(source);
+        const inQueue = new Uint8Array(HEIGHT * WIDTH);
         const snapshot = (final) => bfsSnapshot(visited, queue, head, source, tree,
             { iterations, found, final, current, pushes: pushCount });
 
         queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        inQueue[idx(source.row, source.col)] = 1;
         tree.add(-1, idx(source.row, source.col));
         while (head < queue.length) {
             if (stopAt === iterations) return snapshot(false);
             ++iterations;
             const cur = queue[head++];
             const ci = idx(cur.r, cur.c);
-            if (visited[ci]) {
-                current = { row: cur.r, col: cur.c, outdated: true };
-                continue;
-            }
+            inQueue[ci] = 0;
             current = { row: cur.r, col: cur.c, outdated: false };
             visited[ci] = 1;
             if (cur.r === target.row && cur.c === target.col) { found = true; break; }
             for (const [dr, dc] of DIR_CHANGE) {
                 const nr = cur.r + dr, nc = cur.c + dc;
                 if (!isValid(nr, nc)) continue;
-                if (walkable(chars[nr][nc]) && !visited[idx(nr, nc)]) {
+                const ni = idx(nr, nc);
+                if (walkable(chars[nr][nc]) && !visited[ni] && !inQueue[ni]) {
                     queue.push({ r: nr, c: nc, order: pushCount++ });
-                    tree.add(ci, idx(nr, nc));
+                    inQueue[ni] = 1;
+                    tree.add(ci, ni);
                 }
             }
         }
@@ -491,8 +493,8 @@
     /**
      * bfs() one pseudo-code line at a time (BFS_LINE), like aStarDebug(). The final state
      * also has keys[s]: step s is one the search-tree view stops at (the start, a push, a
-     * pop, marking it visited or skipping it, a neighbour looked at, then pushed or turned
-     * down, the end), so it goes neighbour by neighbour.
+     * pop, marking it visited, a neighbour looked at, then pushed or turned down, the end),
+     * so it goes neighbour by neighbour.
      */
     function bfsDebug(chars, source, target, stopAt = -1) {
         const visited = new Uint8Array(HEIGHT * WIDTH);
@@ -511,13 +513,13 @@
         let result = null;
 
         const tree = bfsTree(source);
+        const inQueue = new Uint8Array(HEIGHT * WIDTH);
         const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source, tree,
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
             keys.push(line === B.ENTRY || line === B.PUSH_SOURCE || line === B.POP || line === B.SET_VISITED || line === B.FOR ||
-                line === B.PUSH || line === B.FAIL || (line === B.IF_VISITED && info.result) ||
-                (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
+                line === B.PUSH || line === B.FAIL || (line === B.COND && !info.result) || (line === B.IF_TARGET && info.result));
             ++step;
             return result !== null;
         };
@@ -525,6 +527,7 @@
         const ti = idx(target.row, target.col);
         if (at(B.ENTRY)) return result;
         queue.push({ r: source.row, c: source.col, order: pushCount++ });
+        inQueue[idx(source.row, source.col)] = 1;
         tree.add(-1, idx(source.row, source.col));
         if (at(B.PUSH_SOURCE, { pushed: source, order: 0 })) return result;
 
@@ -537,13 +540,10 @@
             const top = queue[head++];
             ++iterations;
             const ci = idx(top.r, top.c);
+            inQueue[ci] = 0;
             vars.c = cellOf(ci);
-            vars.cOld = !!visited[ci];   // a copy of a cell visited already (to be skipped)
             delete vars.n; delete vars.ok;
             if (at(B.POP, { popped: vars.c })) return result;
-            const old = !!visited[ci];
-            if (at(B.IF_VISITED, { result: old })) return result;
-            if (old) continue;
             visited[ci] = 1;
             if (at(B.SET_VISITED)) return result;
             const isTarget = ci === ti;
@@ -557,15 +557,18 @@
                 vars.dir = d;
                 delete vars.ok;
                 if (at(B.FOR)) return result;
+                const ni = idx(nr, nc);
                 const walk = walkable(chars[nr][nc]);
-                const seen = !!visited[idx(nr, nc)];
-                const ok = walk && !seen;
+                const seen = !!visited[ni];
+                const inF = !!inQueue[ni];
+                const ok = walk && !seen && !inF;
                 vars.ok = ok;
-                if (at(B.COND, { walk, seen, result: ok })) return result;
+                if (at(B.COND, { walk, seen, inF, result: ok })) return result;
                 if (!ok) continue;
                 const order = pushCount++;
                 queue.push({ r: nr, c: nc, order });
-                tree.add(ci, idx(nr, nc));
+                inQueue[ni] = 1;
+                tree.add(ci, ni);
                 if (at(B.PUSH, { pushed: vars.n, order })) return result;
             }
         }

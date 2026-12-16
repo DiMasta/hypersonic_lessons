@@ -64,11 +64,11 @@ states.
 * `F1` **A\*** – the lesson bot, with everything described above.
 * `F2` **BFS** – breadth-first search: the frontier is a simple queue (first in, first
   out). The source is pushed; every iteration pops the next cell (`c`), marks it
-  visited (blue) and pushes its walkable neighbours that are not visited yet (coloured
-  like the frontier while they wait in the queue), until the
-  queue is empty or the popped cell is the target. A cell can be pushed more than once
-  before it is popped; a copy popped after its cell was visited is skipped (crossed out
-  in the queue). There is no priority or path: no Manhattan line, and the tooltip keeps
+  visited (blue) and pushes its walkable neighbours that are neither visited nor already
+  in the frontier (`if walkable(n) and not visited[n] and n ∉ frontier`; coloured like
+  the frontier while they wait in the queue), until the queue is empty or the popped cell
+  is the target. So the queue never holds a cell twice and no popped cell has to be
+  skipped. There is no priority or path: no Manhattan line, and the tooltip keeps
   only the boxes in range and the in frontier and visited flags. The pseudo code keeps no
   parents, but the **search tree** is built all the same: every cell hangs under the cell
   that pushed it first (that copy is popped first, the queue being first in, first out),
@@ -83,13 +83,13 @@ states.
   **Current** holds `c`: an empty dashed slot until the first pop, then the popped cell,
   which flies into it from the front of the queue (the entry itself, while the rest of the
   queue slides up into its place) – yellow when popped (its board cell stays orange
-  until it is marked visited), blue once marked visited, crossed out when it is a copy of a cell visited already (skipped). In the
+  until it is marked visited), blue once marked visited. In the
   pseudo code `c` is the first variable, drawn the same way. The pseudo code
   is BFS's own.
 * In BFS both views go **neighbour by neighbour** with the cells outlined on the board
   (`source`, `c`, `n`: white while looked at, green when pushed, red when turned down):
   the search-tree view stops at the start, every push, every pop, marking the popped cell
-  visited (or skipping a copy of a visited one), every neighbour looked at (`n` only
+  visited, every neighbour looked at (`n` only
   outlined), then pushed (orange, flying into the queue) or turned down (red), and the end; the pseudo code at every line. `Shift` + arrows go iteration by
   iteration in both. The outlines (in A*'s pseudo code too) are drawn under the depths,
   arrows, players, names, cell indices and timers.

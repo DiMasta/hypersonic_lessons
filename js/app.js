@@ -863,7 +863,7 @@
 
     // BFS: the current cell (c) above the queue, in a slot that is empty until the first
     // pop; a popped cell flies into it from the front of the queue. Yellow when popped, blue
-    // once visited, crossed out when it is a copy of a cell visited already (skipped).
+    // once visited (no cell is in the queue twice, so none is popped after its visit).
     const CURRENT_H = 96;
     function drawCurrent(snapshot, x, y, w, h, size, tree) {
         const cur = snapshot && snapshot.vars && snapshot.vars.c;
@@ -873,8 +873,7 @@
             return;
         }
         const visited = !!snapshot.visited[cur.row * WIDTH + cur.col];
-        const skipped = !!snapshot.vars.cOld;
-        ctx.fillStyle = skipped ? 'rgba(255, 255, 255, 0.1)' : visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
+        ctx.fillStyle = visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, 4);
         ctx.fill();
@@ -883,14 +882,10 @@
             ctx.strokeStyle = '#ffffff';
             ctx.stroke();
         }
-        const ink = skipped ? 'rgba(255, 255, 255, 0.45)' : visited ? '#ffffff' : '#1b1f27';
+        const ink = visited ? '#ffffff' : '#1b1f27';
         // like a queue entry (index and subscript) in the panel, like a frontier chip in the code
-        const tw = tree ? drawEntryLabel(cur.row, cur.col, x + 8, y + h / 2 + 1, size, ink, w - 16, skipped)
-            : panelText(cellText(cur), x + 6, y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
-        if (skipped) {
-            ctx.fillStyle = ink;
-            ctx.fillRect(x + 4, y + h / 2, tw + 4, 2);
-        }
+        if (tree) drawEntryLabel(cur.row, cur.col, x + 8, y + h / 2 + 1, size, ink, w - 16, false);
+        else panelText(cellText(cur), x + 6, y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
         hitboxes.push({ x, y, w, h, row: cur.row, col: cur.col, current: true });
     }
 
@@ -1238,11 +1233,11 @@
         'frontier.push(source)',
         'while frontier is not empty:',
         '  c ← frontier.pop()',
-        '  if visited[c]: continue',
         '  visited[c] ← true',
         '  if c = target: return true',
         '  for n in neighbours(c):',
-        '    if walkable(n) and not visited[n]:',
+        '    if walkable(n) and not visited[n]',
+        '       and n ∉ frontier:',
         '      frontier.push(n)',
         'return false',
     ];
@@ -1264,7 +1259,10 @@
 
     const L = HSCore.LINE;
     const B = HSCore.BFS_LINE;
-    const linesOf = (line) => (!isBfs() && line === L.COND ? [L.COND, L.COND + 1] : [line]);
+    const linesOf = (line) => {   // a condition on two lines lights both
+        const cond = isBfs() ? B.COND : L.COND;
+        return line === cond ? [cond, cond + 1] : [line];
+    };
     const cellText = (c) => (c ? cellLabel(c.row, c.col) : 'none');
     const tick = (v) => (v ? '✓' : '✗');
 
@@ -1287,7 +1285,6 @@
                 case B.PUSH_SOURCE: return cellText(snap.source);
                 case B.WHILE: return info.result ? `true (${info.size})` : 'false';
                 case B.POP: return cellText(vars.c);
-                case B.IF_VISITED: return yesNo(info.result, 'skip');
                 case B.SET_VISITED: return cellText(vars.c);
                 case B.IF_TARGET: return yesNo(info.result, 'found');
                 case B.FOR: return `${cellText(vars.n)} ${DIR_NAMES[vars.dir]}`;
@@ -1335,7 +1332,9 @@
             if (frontierOn()) rows.push(['frontier', null, line === B.POP || line === B.PUSH || line === B.PUSH_SOURCE]);
             rows.push(['target', cellText(target), false]);
             if (vars.n) rows.push(['n', `${cellText(vars.n)}   ${DIR_NAMES[vars.dir]}`, line === B.FOR]);
-            if (line === B.COND) rows.push(['check', `walkable(n) ${tick(info.walk)}  not visited[n] ${tick(!info.seen)}`, true]);
+            if (line === B.COND) {
+                rows.push(['check', `walkable(n) ${tick(info.walk)}  not visited[n] ${tick(!info.seen)}  n ∉ frontier ${tick(!info.inF)}`, true]);
+            }
             if (line === B.IF_TARGET && info.result) rows.push(['return', 'true (target reached)', true]);
             if (line === B.FAIL) rows.push(['return', 'false (target not reached)', true]);
             return rows;
