@@ -57,8 +57,9 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   looked at, green when pushed, red when turned down). It stops at the start, every push,
   every pop, marking the popped cell visited (A*: or skipping an outdated copy, crossed
   out in Current), the target found, every neighbour looked at (`n` only outlined), then
-  pushed (orange, flying from the board to its place in the frontier) or turned down
-  (red), A*'s path traced back from the target cell by cell (`cell` in magenta), and the
+  pushed (orange, flying from the board into the empty dashed place at the end of the
+  frontier – in A* it then rises from there to the place its priority gives it, while
+  the entries it passes slide down a row) or turned down (red), A*'s path traced back from the target cell by cell (`cell` in magenta), and the
   end. A popped cell flies from the front of the frontier into **Current** (an empty
   dashed slot until the first pop) while the rest slides up – yellow when popped (its
   board cell stays orange until it is marked visited), blue once visited. `Shift` +

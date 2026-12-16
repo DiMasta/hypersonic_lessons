@@ -909,8 +909,9 @@
         const entries = snapshot ? snapshot.frontier : [];
         const top = box.y + 64;
         const avail = box.y + box.h - top;
-        // BFS: the queue ends with an empty place, dashed, that the next push fills
-        const tail = queue && !!snapshot;
+        // the frontier ends with an empty place, dashed, that the next push fills (A*: the
+        // pushed cell then rises from there to the place its priority gives it)
+        const tail = !!snapshot;
         if (!entries.length && !tail) {
             panelText('empty', box.x + 26, top + 18, 20, 'rgba(255, 255, 255, 0.5)');
             return;
@@ -922,14 +923,36 @@
         const size = Math.round(Math.min(24, rowH * 0.62));
         // after a pop the entries slide up into the place it left
         const slide = rowH * queueSlide();
-        for (let k = 0; k < shown; ++k) {
+        const rowOf = frontierRows(entries);
+        const h = rowH - 4;
+        if (entries.length) {   // ▶ the next to be popped
+            const cy = top + slide + h / 2 + 1;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(box.x + 2, cy - 9);
+            ctx.lineTo(box.x + 16, cy);
+            ctx.lineTo(box.x + 2, cy + 9);
+            ctx.fill();
+        }
+        // the entries in place first, a rising one over them
+        const drawOrder = entries.map((e, k) => k).sort((a, b) => !!rowOf.rising(a) - !!rowOf.rising(b));
+        for (const k of drawOrder) {
             const e = entries[k];
-            const y = top + rowH * k + slide;
-            const h = rowH - 4;
+            const row = rowOf(k);
+            if (row > shown - 1 + 1e-6) continue;   // out of sight (under "+ N more")
+            const y = top + rowH * row + slide;
             hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h, row: e.row, col: e.col, order: e.order });
             if (isFlying(e)) {   // on its way from the board: its place, waiting for it
                 drawSlot(box.x + 22.5, y + 0.5, box.w - 23, h - 1);
                 continue;
+            }
+            if (rowOf.rising(k)) {
+                ctx.save();
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = 'rgba(255, 196, 0, 1)';
+                ctx.fillRect(box.x + 22, y, box.w - 22, h);
+                ctx.restore();
             }
             ctx.fillStyle = e.outdated ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 196, 0, 0.85)';
             ctx.fillRect(box.x + 22, y, box.w - 22, h);
@@ -949,18 +972,12 @@
                 ctx.fillStyle = color;
                 ctx.fillRect(box.x + 28, cy - 1, w + 4, 2);
             }
-            if (k === 0) {      // next to be popped
-                ctx.fillStyle = '#ffffff';
-                ctx.beginPath();
-                ctx.moveTo(box.x + 2, cy - 9);
-                ctx.lineTo(box.x + 16, cy);
-                ctx.lineTo(box.x + 2, cy + 9);
-                ctx.fill();
-            }
         }
         if (shown < entries.length) {
             const more = `+ ${entries.length - shown} more`;
             const y = top + rowH * shown;
+            ctx.fillStyle = PANEL_COLOR;   // over an entry rising out of sight
+            ctx.fillRect(box.x + 22, y - 2, box.w - 22, rowH);
             panelText(more, box.x + 30, y + rowH / 2, size, 'rgba(255, 255, 255, 0.7)');
             // where an entry pushed out of sight flies to
             hitboxes.push({ x: box.x + 22, y, w: box.w - 22, h: rowH - 4, slot: true, more: true });
@@ -1764,6 +1781,7 @@
     // place waits for it, outlined; stepping back, or jumping further than one iteration,
     // shows the frontier as it is, unanimated.
     const FLY_MS = 550;
+    const SIFT_MS = 500;   // A*: a pushed entry rising from the end to its place
     let flights = [];      // {pop, row, col, order, from, start, dur}; from: where a popped entry was
     let flyPrev = null;    // {key, pushes, pops}: the search and its counts last drawn
     let flyFrame = 0;
@@ -1771,6 +1789,32 @@
 
     const isFlying = (e) => flights.some((f) => !f.pop && f.order === e.order && performance.now() < f.start + f.dur);
     const flying = () => flights.some((f) => !f.pop && performance.now() < f.start + f.dur);
+    // A*: after its flight to the end of the frontier, a pushed cell rises to its place
+    // (sift, after the flight); a flight is over when both are
+    const flightEnd = (f) => f.start + f.dur + (f.sift || 0);
+    const siftDone = (f, now) => (!f.sift ? 1 : Math.min(1, Math.max(0, easeInOut((now - f.start - f.dur) / f.sift))));
+
+    // The row each frontier entry is drawn on (fractional while moving). An entry pushed
+    // into A*'s frontier first takes the end – the entries after its place keep theirs,
+    // one row up – then rises to its place while they slide down one row each.
+    // rowOf(k) for entries[k]; rowOf.rising(k): entries[k] is rising.
+    function frontierRows(entries) {
+        const now = performance.now();
+        const index = new Map(entries.map((e, k) => [e.order, k]));
+        const moving = flights
+            .filter((f) => !f.pop && f.sift && now < flightEnd(f) && index.has(f.order))
+            .sort((a, b) => a.order - b.order)
+            .map((f) => ({ k: index.get(f.order), done: siftDone(f, now) }));
+        const settled = (k) => k - moving.reduce((a, m) => a + (m.k < k ? 1 - m.done : 0), 0);
+        const rowOf = (k) => {
+            const r = moving.findIndex((m) => m.k === k);
+            if (r < 0) return settled(k);
+            const end = entries.length - moving.length + r;
+            return end + (settled(k) - end) * moving[r].done;
+        };
+        rowOf.rising = (k) => moving.some((m) => m.k === k && m.done > 0 && m.done < 1);
+        return rowOf;
+    }
     const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
     // 1 → 0 while the queue closes the place a pop left (with the popped cell's flight)
     function queueSlide() {
@@ -1790,8 +1834,10 @@
         if (!prev || prev.key !== key || pushes < prev.pushes || pops < prev.pops) { flights = []; return; }
         // A*'s pseudo code shows c as a value, not a slot: no flights there
         if (!frontierOn() || (!isBfs() && codeMode())) return;
-        // while playing, done before the next step
-        const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
+        // while playing, done before the next step (A*: the flight and the rise together)
+        let dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
+        const sift = isBfs() || codeMode() ? 0 : playback.mode ? dur * 0.45 : SIFT_MS;
+        if (sift && playback.mode) dur *= 0.55;
         const now = performance.now();
         let start = now;
         const popped = snapshot.vars && snapshot.vars.c;
@@ -1801,7 +1847,9 @@
         }
         if (pushes === prev.pushes || pushes - prev.pushes > 4) return;
         snapshot.frontier.filter((e) => e.order >= prev.pushes).forEach((e, k) => {
-            flights.push({ row: e.row, col: e.col, f: e.f, order: e.order, start: start + k * dur * 0.25, dur });
+            // A*: rising only when its place is not the end
+            const rise = sift && snapshot.frontier.indexOf(e) < snapshot.frontier.length - 1 ? sift : 0;
+            flights.push({ row: e.row, col: e.col, f: e.f, order: e.order, start: start + k * dur * 0.25, dur, sift: rise });
         });
     }
 
@@ -1820,11 +1868,11 @@
     function drawFlights() {
         if (!flights.length) return;
         const now = performance.now();
-        flights = flights.filter((f) => now < f.start + f.dur);
+        flights = flights.filter((f) => now < flightEnd(f));
         const ease = easeInOut;
         for (const f of flights) {
             const p = (now - f.start) / f.dur;
-            if (p < 0) continue;
+            if (p < 0 || p >= 1) continue;   // not yet, or rising in the frontier (drawn there)
             const cell = { x: cellX(f.col) + 6, y: cellY(f.row) + CELL / 2 - 26, w: CELL - 12, h: 52 };
             const slot = f.pop ? hitboxes.find((b) => b.current) || cell
                 : hitboxes.find((b) => b.order === f.order) || hitboxes.find((b) => b.more);
