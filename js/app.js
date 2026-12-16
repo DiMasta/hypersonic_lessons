@@ -1627,7 +1627,7 @@
                     ctx.textBaseline = 'alphabetic';
                     const h = Math.abs(row - target.row) + Math.abs(col - target.col);
                     outlinedText(String(h), cellX(col) + CELL - 13, cellY(row) + CELL - 12,   // inside the outlines
-                        `bold ${ts(26)}px ${FONT}`, H_COLOR, '#000000', ts(5));
+                        `bold ${ts(21)}px ${FONT}`, H_COLOR, '#000000', ts(4));
                 }
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
