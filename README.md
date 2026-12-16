@@ -18,8 +18,10 @@ The board on the right:
   run from a dot in its centre to those boxes.
 * **What the cells show** – a right click on a board cell opens a menu of checkboxes:
   *Nothing*, *All*, *Depth* (the cell's level in the search tree), *F / V* (F while in
-  the frontier, V once visited) and *Parent arrow*, remembered per algorithm (A*: depth
-  and parent arrows, BFS: nothing). Depth or F / V alone is drawn big in the middle of
+  the frontier, V once visited), *h* (A* only: the heuristic, the Manhattan distance to
+  the target, a red number in the cell's bottom right corner, on every cell the search
+  has reached) and *Parent arrow*, remembered per algorithm (A*: depth, h and parent
+  arrows, BFS: nothing). Depth or F / V alone is drawn big in the middle of
   the cell; both are smaller, on one line (`2 F`), or the depth over the letter when one
   line would run into the arrows.
   `Esc` or a click elsewhere closes the menu.

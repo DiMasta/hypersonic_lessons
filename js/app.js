@@ -27,6 +27,7 @@
     const TARGET_RING = '#ff3030';
     const FONT = 'Arial, Helvetica, sans-serif';
     const HOVER_COLOR = '#ff2020';   // Manhattan line and the hovered row / column indices
+    const H_COLOR = '#ff3b3b';       // the heuristic h on the cells
     const BOX_LINE_COLOR = '#d08c45';    // dashed lines from the target to its boxes: crate brown
     const FRONTIER_F_COLOR = '#6a1b9a';     // priority f in the frontier (on the yellow entries)
     const FRONTIER_F_HEAD = '#d6a6f0';      // its column heading
@@ -552,7 +553,7 @@
         if (snapshot && snapshot.line !== undefined) drawDebugMarks(snapshot);
 
         // what the cells show (right click): depth, F, V, the arrows to the parents
-        if (snapshot) drawCellInfo(snapshot);
+        if (snapshot) drawCellInfo(snapshot, target);
         if (snapshot && cellInfo().parent) drawParentArrows(snapshot);
 
         // Players (facing the way they last moved) and their names
@@ -642,9 +643,10 @@
         cellInfo: {},    // what the board cells show, per algorithm (right click; see cellInfo())
     };
     // What the board cells can show (right click on a cell): the depth (BFS: its level in the
-    // search tree), F / V (in the frontier / visited), the arrow to the parent.
+    // search tree), F / V (in the frontier / visited), A*'s heuristic h (red, in the bottom
+    // right corner), the arrow to the parent.
     const CELL_INFO = {
-        astar: { depth: true, fv: false, parent: true },
+        astar: { depth: true, fv: false, h: true, parent: true },
         bfs: { depth: false, fv: false, parent: false },
     };
     function cellInfo() {
@@ -1610,16 +1612,25 @@
 
     // On every cell the search has reached, what the cell menu (right click) asks for: its
     // depth, F when it is in the frontier, V when visited. One of them alone is big in the
-    // middle as the depths always were; more of them are smaller, on up to two lines.
-    function drawCellInfo(snapshot) {
+    // middle as the depths always were; more of them are smaller, on up to two lines. A*'s
+    // heuristic h (the Manhattan distance to the target) goes in the bottom right corner, red.
+    function drawCellInfo(snapshot, target) {
         const info = cellInfo();
         const chosen = ['depth', 'fv'].filter((k) => info[k]).length;
-        if (!chosen) return;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
+        const showH = !!info.h && !!target;
+        if (!chosen && !showH) return;
         for (let row = 0; row < HEIGHT; ++row) {
             for (let col = 0; col < WIDTH; ++col) {
                 const i = row * WIDTH + col;
+                if (showH && snapshot.depth[i] >= 0) {
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'alphabetic';
+                    const h = Math.abs(row - target.row) + Math.abs(col - target.col);
+                    outlinedText(String(h), cellX(col) + CELL - 6, cellY(row) + CELL - 6,
+                        `bold ${ts(26)}px ${FONT}`, H_COLOR, '#000000', ts(5));
+                }
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
                 const items = [];
                 if (info.depth && snapshot.depth[i] >= 0) items.push(String(snapshot.depth[i]));
                 if (info.fv && snapshot.inFrontier[i]) items.push('F');
