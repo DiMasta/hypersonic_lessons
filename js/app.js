@@ -195,13 +195,13 @@
         return bfsCache.get(key);
     }
 
-    // Pseudo-code mode: every line the search executes is a step (state.step); state.iter
-    // follows it as the number of pops done. In tree mode state.iter is the position –
-    // except in BFS, where both views go step by step: the search-tree view only stops at
-    // its key steps (keys: a push, a pop, a neighbour turned down), neighbour by neighbour.
+    // Every line the search executes is a step (state.step); state.iter follows it as the
+    // number of pops done. The pseudo-code view stops at every line, the search-tree view
+    // only at the key steps (keys: a push, a pop, a neighbour looked at, then turned down or
+    // pushed, …), so it goes neighbour by neighbour.
     const codeMode = () => viewOptions.panel === 'code';
-    const usesSteps = () => codeMode() || isBfs();
-    const keyStepsOnly = () => isBfs() && !codeMode();
+    const usesSteps = () => true;
+    const keyStepsOnly = () => !codeMode();
     const debugCache = new Map();   // "turn-search" -> { total steps, step of each while check }
     function debugRun(t, r) {
         const run = runOf(t, r);
@@ -549,7 +549,7 @@
 
         // c, n, … of the search: under everything drawn on the cells (depths, arrows,
         // players, names, indices, timers)
-        if ((codeMode() || isBfs()) && snapshot && snapshot.line !== undefined) drawDebugMarks(snapshot);
+        if (snapshot && snapshot.line !== undefined) drawDebugMarks(snapshot);
 
         // what the cells show (right click): depth, F, V, the arrows to the parents
         if (snapshot) drawCellInfo(snapshot);
@@ -861,9 +861,10 @@
         return w;
     }
 
-    // BFS: the current cell (c) above the queue, in a slot that is empty until the first
-    // pop; a popped cell flies into it from the front of the queue. Yellow when popped, blue
-    // once visited (no cell is in the queue twice, so none is popped after its visit).
+    // The current cell (c) above the frontier, in a slot that is empty until the first pop;
+    // a popped cell flies into it from the front of the frontier. Yellow when popped, blue
+    // once visited, crossed out when A* pops an outdated copy (skipped; BFS never holds a
+    // cell twice).
     const CURRENT_H = 96;
     function drawCurrent(snapshot, x, y, w, h, size, tree) {
         const cur = snapshot && snapshot.vars && snapshot.vars.c;
@@ -873,7 +874,8 @@
             return;
         }
         const visited = !!snapshot.visited[cur.row * WIDTH + cur.col];
-        ctx.fillStyle = visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
+        const skipped = !!snapshot.vars.cOld;
+        ctx.fillStyle = skipped ? 'rgba(255, 255, 255, 0.1)' : visited ? NODE_COLORS[FLAG_VISITED] : 'rgba(255, 196, 0, 0.85)';
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, 4);
         ctx.fill();
@@ -882,21 +884,23 @@
             ctx.strokeStyle = '#ffffff';
             ctx.stroke();
         }
-        const ink = visited ? '#ffffff' : '#1b1f27';
-        // like a queue entry (index and subscript) in the panel, like a frontier chip in the code
-        if (tree) drawEntryLabel(cur.row, cur.col, x + 8, y + h / 2 + 1, size, ink, w - 16, false);
-        else panelText(cellText(cur), x + 6, y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
+        const ink = skipped ? 'rgba(255, 255, 255, 0.45)' : visited ? '#ffffff' : '#1b1f27';
+        // like a frontier entry (index and subscript) in the panel, like a frontier chip in the code
+        const tw = tree ? drawEntryLabel(cur.row, cur.col, x + 8, y + h / 2 + 1, size, ink, w - 16, skipped)
+            : panelText(cellText(cur), x + 6, y + h / 2 + 1, size, ink, 'bold', 'left', w - 12);
+        if (skipped) {
+            ctx.fillStyle = ink;
+            ctx.fillRect(x + 4, y + h / 2, tw + 4, 2);
+        }
         hitboxes.push({ x, y, w, h, row: cur.row, col: cur.col, current: true });
     }
 
     function drawFrontierIn(box, snapshot) {
         // BFS: a simple queue, without priorities (popped from the top, pushed at the bottom)
         const queue = isBfs();
-        if (queue) {
-            sectionTitle('Current', box);
-            if (snapshot) drawCurrent(snapshot, box.x + 22, box.y + 38, box.w - 22, 36, 24, true);
-            box = { ...box, y: box.y + CURRENT_H, h: box.h - CURRENT_H };
-        }
+        sectionTitle('Current', box);
+        if (snapshot) drawCurrent(snapshot, box.x + 22, box.y + 38, box.w - 22, 36, 24, true);
+        box = { ...box, y: box.y + CURRENT_H, h: box.h - CURRENT_H };
         sectionTitle(queue ? 'Frontier – queue' : 'Frontier', box);
         const fHead = queue ? 0 : panelText('f = g + h', box.x + box.w - 4, box.y + 46, 17, FRONTIER_F_HEAD, '', 'right');
         if (26 + textWidth('cell', 17) + 8 < box.w - 4 - fHead) {
@@ -1629,7 +1633,8 @@
         if (snap.vars && snap.vars.n) {
             const ni = snap.vars.n.row * WIDTH + snap.vars.n.col;
             const ci = snap.vars.c ? snap.vars.c.row * WIDTH + snap.vars.c.col : -1;
-            if (isBfs() ? snap.line === B.PUSH && snap.parent[ni] === ci : snap.line === L.SET_PARENT) justSet = ni;
+            if (isBfs() ? snap.line === B.PUSH && snap.parent[ni] === ci
+                : snap.line === L.SET_PARENT || snap.line === L.SET_G || snap.line === L.PUSH) justSet = ni;
         }
         ctx.save();
         ctx.lineCap = 'round';
@@ -1753,10 +1758,11 @@
     }
 
     // ---------------------------------------------------------------- frontier animation
-    // BFS: a cell pushed into the frontier flies from the board to its place at the end of
-    // the queue (when the frontier is shown), and a popped one from the front of the queue
-    // back to its cell, the new c. A pushed cell's place waits for it, outlined; stepping
-    // back, or jumping further than one iteration, shows the queue as it is, unanimated.
+    // A cell pushed into the frontier flies from the board to its place (BFS: at the end of
+    // the queue; A*: where its priority puts it), when the frontier is shown, and a popped
+    // one from the front of the frontier into the Current slot, the new c. A pushed cell's
+    // place waits for it, outlined; stepping back, or jumping further than one iteration,
+    // shows the frontier as it is, unanimated.
     const FLY_MS = 550;
     let flights = [];      // {pop, row, col, order, from, start, dur}; from: where a popped entry was
     let flyPrev = null;    // {key, pushes, pops}: the search and its counts last drawn
@@ -1782,7 +1788,8 @@
         const front = lastFront;
         flyPrev = { key, pushes, pops };
         if (!prev || prev.key !== key || pushes < prev.pushes || pops < prev.pops) { flights = []; return; }
-        if (!isBfs() || !frontierOn()) return;
+        // A*'s pseudo code shows c as a value, not a slot: no flights there
+        if (!frontierOn() || (!isBfs() && codeMode())) return;
         // while playing, done before the next step
         const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
         const now = performance.now();
@@ -1794,7 +1801,7 @@
         }
         if (pushes === prev.pushes || pushes - prev.pushes > 4) return;
         snapshot.frontier.filter((e) => e.order >= prev.pushes).forEach((e, k) => {
-            flights.push({ row: e.row, col: e.col, order: e.order, start: start + k * dur * 0.25, dur });
+            flights.push({ row: e.row, col: e.col, f: e.f, order: e.order, start: start + k * dur * 0.25, dur });
         });
     }
 
@@ -1843,7 +1850,9 @@
             } else {            // a queue entry, drawn at the text size (s)
                 const sc = viewOptions.textScale;
                 const size = Math.min(24, (slot.h / sc + 4) * 0.62) * sc * k;
-                drawEntryLabel(f.row, f.col, x + 8 * sc * k, y + h / 2 + 1, size, '#1b1f27', w - 16 * sc * k, false);
+                const fw = f.pop || f.f === null || f.f === undefined ? 0
+                    : panelText(String(f.f), x + w - 8 * sc * k, y + h / 2 + 1, size, FRONTIER_F_COLOR, 'bold', 'right');
+                drawEntryLabel(f.row, f.col, x + 8 * sc * k, y + h / 2 + 1, size, '#1b1f27', w - 16 * sc * k - fw, false);
             }
         }
         if (flights.length && !flyFrame) {

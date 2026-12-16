@@ -268,9 +268,9 @@
             for (let i = 0; i < N; ++i) {
                 flags[i] = onPath[i] ? FLAG_PATH : inFrontier[i] ? FLAG_FRONTIER : visited[i] ? FLAG_VISITED : FLAG_NONE;
             }
-            const order = popOrder(frontier.c).map(({ r, c, h }) => {
+            const order = popOrder(frontier.c).map(({ r, c, h, order: o }) => {
                 const i = idx(r, c);
-                return { row: r, col: c, f: h, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
+                return { row: r, col: c, f: h, order: o, outdated: !!visited[i] || h > depth[i] + heuristic(i) };
             });
             return {
                 flags,
@@ -280,17 +280,27 @@
                 depth: Array.from(depth),
                 parent: Array.from(parent),
                 linked: Array.from(linked),
-                frontier: order, iterations, pathLength,
+                frontier: order, iterations, pathLength, pushes: pushCount,
                 source: { row: source.row, col: source.col },
                 line, step, info: info || {}, vars: { ...vars },
             };
         };
-        // records the line just executed; true when it is the requested step
+        // records the line just executed; true when it is the requested step. keys[s]: step
+        // s is one the search-tree view stops at (like bfsDebug(): the start, a push, a pop,
+        // skipping an outdated copy or marking it visited, the target found, a neighbour
+        // looked at, then pushed or turned down, every cell of the path traced back, the end)
+        const keys = [];
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
+            keys.push(line === LINE.ENTRY || line === LINE.PUSH_SOURCE || line === LINE.POP ||
+                line === LINE.SET_VISITED || line === LINE.FOR || line === LINE.PUSH ||
+                line === LINE.BT_ADD || line === LINE.RETURN ||
+                ((line === LINE.IF_VISITED || line === LINE.IF_TARGET || line === LINE.FAIL) && info.result) ||
+                (line === LINE.COND && !info.result));
             ++step;
             return result !== null;
         };
+        let pushCount = 0;   // push counter: FIFO among equal f
 
         const si = idx(source.row, source.col);
         const ti = idx(target.row, target.col);
@@ -298,10 +308,9 @@
         depth[si] = 0;
         if (at(LINE.INIT, { cell: source })) return result;
         const f0 = heuristic(si);
-        let pushCount = 0;   // push counter: FIFO among equal f
         frontier.push({ r: source.row, c: source.col, h: f0, order: pushCount++ });
         inFrontier[si] = 1;
-        if (at(LINE.PUSH_SOURCE, { pushed: source, f: f0, h: f0 })) return result;
+        if (at(LINE.PUSH_SOURCE, { pushed: source, f: f0, h: f0, order: 0 })) return result;
 
         for (;;) {
             iterStarts.push(step);
@@ -315,6 +324,7 @@
             const ci = idx(top.r, top.c);
             vars.c = cellOf(ci);
             vars.cF = top.h;
+            vars.cOld = !!visited[ci];   // an outdated copy (to be skipped)
             delete vars.n; delete vars.g; delete vars.h; delete vars.f; delete vars.ok;
             if (at(LINE.POP, { popped: vars.c, f: top.h })) return result;
             const old = !!visited[ci];
@@ -355,9 +365,10 @@
                 const h = manhattan(nr, nc, target.row, target.col);
                 vars.h = h;
                 vars.f = g + h;
-                frontier.push({ r: nr, c: nc, h: g + h, order: pushCount++ });
+                const order = pushCount++;
+                frontier.push({ r: nr, c: nc, h: g + h, order });
                 inFrontier[ni] = 1;
-                if (at(LINE.PUSH, { pushed: vars.n, f: g + h, h })) return result;
+                if (at(LINE.PUSH, { pushed: vars.n, f: g + h, h, order })) return result;
             }
         }
 
@@ -381,7 +392,7 @@
         }
         const last = snapshot(found ? LINE.RETURN : LINE.FAIL, found ? { result: pathLength } : { result: true });
         last.step = step - 1;
-        return { ...last, total: step, iterStarts, final: true };
+        return { ...last, total: step, iterStarts, keys, final: true };
     }
 
     /*
@@ -396,9 +407,10 @@
         IF_TARGET: 5, FOR: 6, COND: 7, PUSH: 9, FAIL: 10,
     };
 
-    // the state of a BFS in the shape of the A* snapshots (no path); tree = { parent, depth,
-    // linked }: the search tree, every cell under the cell that pushed it first
-    function bfsSnapshot(visited, queue, head, source, tree, extra) {
+    // the state of a BFS in the shape of the A* snapshots; tree = { parent, depth, linked }:
+    // the search tree, every cell under the cell that pushed it first. reached: the target's
+    // index once it is popped (then its branch of the tree is the path), else -1.
+    function bfsSnapshot(visited, queue, head, source, tree, reached, extra) {
         const N = HEIGHT * WIDTH;
         const inFrontier = new Uint8Array(N);
         const frontier = [];
@@ -408,23 +420,26 @@
             inFrontier[i] = 1;
             frontier.push({ row: r, col: c, f: null, order, outdated: !!visited[i] });
         }
+        const onPath = new Uint8Array(N);
+        for (let b = reached; b >= 0; b = tree.parent[b]) onPath[b] = 1;
         const flags = new Uint8Array(N);
-        // visited cells blue, the cells waiting in the queue in the frontier colour, and so
-        // is the cell just popped (c) until it is marked visited
+        // the path green, visited cells blue, the cells waiting in the queue in the frontier
+        // colour, and so is the cell just popped (c) until it is marked visited
         const cur = extra.vars && extra.vars.c ? extra.vars.c.row * WIDTH + extra.vars.c.col : -1;
         for (let i = 0; i < N; ++i) {
-            flags[i] = visited[i] ? FLAG_VISITED : inFrontier[i] || i === cur ? FLAG_FRONTIER : FLAG_NONE;
+            flags[i] = onPath[i] ? FLAG_PATH : visited[i] ? FLAG_VISITED
+                : inFrontier[i] || i === cur ? FLAG_FRONTIER : FLAG_NONE;
         }
         return {
             flags,
             visited: Uint8Array.from(visited),
             inFrontier,
-            onPath: new Uint8Array(N),
+            onPath,
             depth: Array.from(tree.depth),
             parent: Array.from(tree.parent),
             linked: Array.from(tree.linked),
             frontier,
-            pathLength: -1,
+            pathLength: reached >= 0 ? tree.depth[reached] : -1,
             source: { row: source.row, col: source.col },
             ...extra,
         };
@@ -462,7 +477,7 @@
         const tree = bfsTree(source);
         const inQueue = new Uint8Array(HEIGHT * WIDTH);
         const snapshot = (final) => bfsSnapshot(visited, queue, head, source, tree,
-            { iterations, found, final, current, pushes: pushCount });
+            found ? idx(target.row, target.col) : -1, { iterations, found, final, current, pushes: pushCount });
 
         queue.push({ r: source.row, c: source.col, order: pushCount++ });
         inQueue[idx(source.row, source.col)] = 1;
@@ -514,7 +529,8 @@
 
         const tree = bfsTree(source);
         const inQueue = new Uint8Array(HEIGHT * WIDTH);
-        const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source, tree,
+        let reached = -1;   // the target, once popped
+        const snapshot = (line, info) => bfsSnapshot(visited, queue, head, source, tree, reached,
             { iterations, found, pushes: pushCount, line, step, info: info || {}, vars: { ...vars } });
         const at = (line, info) => {
             if (step === stopAt) result = snapshot(line, info);
@@ -541,6 +557,7 @@
             ++iterations;
             const ci = idx(top.r, top.c);
             inQueue[ci] = 0;
+            if (ci === ti) reached = ci;   // the path shows from its pop on
             vars.c = cellOf(ci);
             delete vars.n; delete vars.ok;
             if (at(B.POP, { popped: vars.c })) return result;

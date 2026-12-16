@@ -51,6 +51,20 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   (▶ = next; among equal priorities first in, first out), with each entry's priority `f = g + h` (depth + Manhattan distance, in purple).
   Outdated copies – left behind when a cell got a better priority, or whose cell was
   already expanded – are crossed out; popping one is an iteration that skips it.
+  Above it, **Current** holds `c`, the cell popped last (see the steps below).
+* **Step by step** (A* and BFS alike): the search-tree view goes **neighbour by
+  neighbour**, with the cells outlined on the board (`source`, `c`, `n`: white while
+  looked at, green when pushed, red when turned down). It stops at the start, every push,
+  every pop, marking the popped cell visited (A*: or skipping an outdated copy, crossed
+  out in Current), the target found, every neighbour looked at (`n` only outlined), then
+  pushed (orange, flying from the board to its place in the frontier) or turned down
+  (red), A*'s path traced back from the target cell by cell (`cell` in magenta), and the
+  end. A popped cell flies from the front of the frontier into **Current** (an empty
+  dashed slot until the first pop) while the rest slides up – yellow when popped (its
+  board cell stays orange until it is marked visited), blue once visited. `Shift` +
+  arrows (and `Space`, playing) go iteration by iteration; the pseudo-code view goes
+  line by line. The outlines are drawn under the depths, arrows, players, names, cell
+  indices and timers.
 
 ### Algorithms (F1, F2): the way to A*
 
@@ -68,7 +82,8 @@ states.
   in the frontier (`if walkable(n) and not visited[n] and n ∉ frontier`; coloured like
   the frontier while they wait in the queue), until the queue is empty or the popped cell
   is the target. So the queue never holds a cell twice and no popped cell has to be
-  skipped. There is no priority or path: no Manhattan line, and the tooltip keeps
+  skipped. Once the target is popped (it becomes `c`), its branch of the search tree is
+  the path: green on the board, in the tree and on the parent arrows, as in A*. There is no priority or path: no Manhattan line, and the tooltip keeps
   only the boxes in range and the in frontier and visited flags. The pseudo code keeps no
   parents, but the **search tree** is built all the same: every cell hangs under the cell
   that pushed it first (that copy is popped first, the queue being first in, first out),
@@ -79,20 +94,9 @@ states.
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search
-  starts with the queue empty, so the source is the first cell to fly in. Above the queue,
-  **Current** holds `c`: an empty dashed slot until the first pop, then the popped cell,
-  which flies into it from the front of the queue (the entry itself, while the rest of the
-  queue slides up into its place) – yellow when popped (its board cell stays orange
-  until it is marked visited), blue once marked visited. In the
-  pseudo code `c` is the first variable, drawn the same way. The pseudo code
-  is BFS's own.
-* In BFS both views go **neighbour by neighbour** with the cells outlined on the board
-  (`source`, `c`, `n`: white while looked at, green when pushed, red when turned down):
-  the search-tree view stops at the start, every push, every pop, marking the popped cell
-  visited, every neighbour looked at (`n` only
-  outlined), then pushed (orange, flying into the queue) or turned down (red), and the end; the pseudo code at every line. `Shift` + arrows go iteration by
-  iteration in both. The outlines (in A*'s pseudo code too) are drawn under the depths,
-  arrows, players, names, cell indices and timers.
+  starts with the queue empty, so the source is the first cell to fly in. Above the queue
+  is **Current**, as in A*; in the pseudo code `c` is the first variable, drawn the same
+  way. The pseudo code is BFS's own; both views go step by step as described above.
 
 ### Pseudo-code mode (debugger)
 
@@ -171,7 +175,8 @@ uses the whole width of the panel. The browser remembers these choices.
   * *Playback* – speed in steps per second;
   * *Export* – *Save PNG* downloads the current frame at 1920×1080, with the pen's
     drawings (without the windows, the tooltip and the laser pointer).
-* Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
+* Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next step (`Shift`:
+  iteration),
   `↑`/`↓` next / previous A* search,
   `Shift+W` / `Shift+S` next / previous turn, a presentation clicker's next / previous
   buttons (`PageDown` / `PageUp`) work like `D` / `A`,

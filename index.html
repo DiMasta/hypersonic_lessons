@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=57">
+    <link rel="stylesheet" href="css/style.css?v=58">
 </head>
 <body>
     <div id="stage">
@@ -153,18 +153,18 @@
                 <div class="group">
                     <div class="head"><span>Iteration</span><span class="value" id="iter-value"></span></div>
                     <div class="row">
-                        <button data-action="prev-iter" title="Previous A* iteration (Left / A)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
+                        <button data-action="prev-iter" title="Previous iteration (Shift+Left / Shift+A)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                         <input type="range" id="iter-slider" min="0" max="0" value="0" title="Iteration">
-                        <button data-action="next-iter" title="Next A* iteration (Right / D)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                        <button data-action="next-iter" title="Next iteration (Shift+Right / Shift+D)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
                         <button data-play="iter" class="play" title="Play the whole animation (Space)"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                     </div>
                 </div>
                 <div class="group" id="step-group" hidden>
                     <div class="head"><span id="step-head">Pseudo-code line</span><span class="value" id="step-value"></span></div>
                     <div class="row">
-                        <button data-action="prev-step" title="Previous line (Left / A; Shift: previous iteration)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
+                        <button data-action="prev-step" title="Previous step (Left / A)"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="5" width="3" height="14"/><path d="M19 5v14L9 12z"/></svg></button>
                         <input type="range" id="step-slider" min="0" max="0" value="0" title="Line step">
-                        <button data-action="next-step" title="Next line (Right / D; Shift: next iteration)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
+                        <button data-action="next-step" title="Next step (Right / D)"><svg class="icon" viewBox="0 0 24 24"><path d="M5 5v14l10-7z"/><rect x="16" y="5" width="3" height="14"/></svg></button>
                         <button data-play="step" class="play" title="Play line by line"><svg class="icon" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
                     </div>
                 </div>
@@ -174,8 +174,8 @@
             <div class="help-title">Shortcuts <span>H closes</span></div>
             <div class="help-grid">
                 <div class="help-head">Steps</div>
-                <kbd>← →</kbd><span>previous / next iteration – in pseudo code line, in BFS step (also <kbd>A</kbd> <kbd>D</kbd> and a clicker’s prev / next)</span>
-                <kbd>Shift ← →</kbd><span>previous / next iteration in pseudo code and BFS</span>
+                <kbd>← →</kbd><span>previous / next step, neighbour by neighbour – in pseudo code line by line (also <kbd>A</kbd> <kbd>D</kbd> and a clicker’s prev / next)</span>
+                <kbd>Shift ← →</kbd><span>previous / next iteration</span>
                 <kbd>↑ ↓</kbd><span>next / previous A* search (also <kbd>W</kbd> <kbd>S</kbd>)</span>
                 <kbd>Space</kbd><span>play / pause iteration by iteration, on through the searches and turns</span>
                 <kbd>Shift W</kbd><span>next turn (<kbd>Shift S</kbd> previous)</span>
@@ -206,9 +206,9 @@
         </div>
         <canvas id="ink" width="1920" height="1080"></canvas>
     </div>
-    <script src="js/config.js?v=57"></script>
-    <script src="js/core.js?v=57"></script>
-    <script src="js/replay.js?v=57"></script>
-    <script src="js/app.js?v=57"></script>
+    <script src="js/config.js?v=58"></script>
+    <script src="js/core.js?v=58"></script>
+    <script src="js/replay.js?v=58"></script>
+    <script src="js/app.js?v=58"></script>
 </body>
 </html>
