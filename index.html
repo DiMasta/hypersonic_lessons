@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hypersonic – A* visualization</title>
-    <link rel="stylesheet" href="css/style.css?v=51">
+    <link rel="stylesheet" href="css/style.css?v=52">
 </head>
 <body>
     <div id="stage">
@@ -16,9 +16,8 @@
             <label><input type="checkbox" data-info="none"> Nothing</label>
             <label><input type="checkbox" data-info="all"> All</label>
             <hr>
-            <label><input type="checkbox" data-info="depth"> Depth</label>
-            <label><input type="checkbox" data-info="f"> F – in the frontier</label>
-            <label><input type="checkbox" data-info="v"> V – visited</label>
+            <label><input type="checkbox" data-info="depth"> Depth – the level in the search tree</label>
+            <label><input type="checkbox" data-info="fv"> F / V – in the frontier / visited</label>
             <label><input type="checkbox" data-info="parent"> Parent arrow</label>
         </div>
         <button id="menu-button" title="Menu (M)">&#9776;</button>
@@ -195,7 +194,7 @@
                 <kbd>Ctrl Y</kbd><span>redo (also <kbd>Ctrl Shift Z</kbd>)</span>
                 <kbd>Del</kbd><span>clear the drawings (also <kbd>C</kbd>)</span>
                 <kbd>Double click</kbd><span>tooltip and lines on / off</span>
-                <kbd>Right click</kbd><span>on a cell: what the cells show (depth, F, V, parent arrows)</span>
+                <kbd>Right click</kbd><span>on a cell: what the cells show (depth, F / V, parent arrows)</span>
                 <div class="help-head">Windows</div>
                 <kbd>M</kbd><span>menu</span>
                 <kbd>`</kbd><span>steps window</span>
@@ -206,9 +205,9 @@
         </div>
         <canvas id="ink" width="1920" height="1080"></canvas>
     </div>
-    <script src="js/config.js?v=51"></script>
-    <script src="js/core.js?v=51"></script>
-    <script src="js/replay.js?v=51"></script>
-    <script src="js/app.js?v=51"></script>
+    <script src="js/config.js?v=52"></script>
+    <script src="js/core.js?v=52"></script>
+    <script src="js/replay.js?v=52"></script>
+    <script src="js/app.js?v=52"></script>
 </body>
 </html>

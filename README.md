@@ -17,10 +17,11 @@ The board on the right:
   small crates laid out like dice pips, under the red fill, and thin brown dashed lines
   run from a dot in its centre to those boxes.
 * **What the cells show** – a right click on a board cell opens a menu of checkboxes:
-  *Nothing*, *All*, *Depth* (A* only), *F – in the frontier*, *V – visited* and
-  *Parent arrow*, remembered per algorithm (A*: depth and parent arrows, BFS: nothing).
-  One of depth / F / V alone is drawn big in the middle of the cell; more of them are
-  smaller, on one line, or the depth over `F V` when one line would run into the arrows.
+  *Nothing*, *All*, *Depth* (the cell's level in the search tree), *F / V* (F while in
+  the frontier, V once visited) and *Parent arrow*, remembered per algorithm (A*: depth
+  and parent arrows, BFS: nothing). Depth or F / V alone is drawn big in the middle of
+  the cell; both are smaller, on one line (`2 F`), or the depth over the letter when one
+  line would run into the arrows.
   `Esc` or a click elsewhere closes the menu.
 * Optional cell indices (`row * 13 + col`, 0 to 142, left to right and top to bottom)
   in the top left corner of every cell (menu → *View*, or `I`). While they are shown,
@@ -43,7 +44,9 @@ The panel on the left (drawn on the canvas, so it is part of the saved PNG):
   switches to `(row, column)`;
 * the **search tree**: every cell the search has reached, under the cell it was reached
   from (its parent), coloured like the board, with the target ringed in red. Depth grows
-  downwards (vertical layout, default) or to the right (horizontal layout);
+  downwards (vertical layout, default) or to the right (horizontal layout). The tree
+  moves instead of jumping: when a step changes it, every node glides to its new place
+  and a new child grows out of its parent (as long as a flight to the queue);
 * the **frontier** (a priority queue), in the order the entries will be popped
   (▶ = next; among equal priorities first in, first out), with each entry's priority `f = g + h` (depth + Manhattan distance, in purple).
   Outdated copies – left behind when a cell got a better priority, or whose cell was
@@ -71,8 +74,8 @@ states.
   that pushed it first (that copy is popped first, the queue being first in, first out),
   so the tree grows with every first push and its levels are the distances from the
   source. Hovering a node shows its branch in green, like in A*. On the board BFS shows
-  nothing on the cells until chosen with a right click (F, V, parent arrows: the arrow
-  of a cell just pushed for the first time is yellow). The frontier is hidden on every switch to BFS (`F` shows it, apart from
+  nothing on the cells until chosen with a right click (depth = the level in that tree,
+  F / V, parent arrows: the arrow of a cell just pushed for the first time is yellow). The frontier is hidden on every switch to BFS (`F` shows it, apart from
   A*'s setting): shown, it is the queue, popped from the top, ending with an empty
   dashed place; every cell pushed flies from the board into that place (in the pseudo
   code, the end of the `frontier` variable), and a new empty place follows it. The search

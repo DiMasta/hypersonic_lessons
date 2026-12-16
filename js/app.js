@@ -638,13 +638,19 @@
         coords: 'xy',    // cells written (column, row) = 'xy' or (row, column) = 'rc'
         cellInfo: {},    // what the board cells show, per algorithm (right click; see cellInfo())
     };
-    // What the board cells can show (right click on a cell): the depth, F (in the frontier),
-    // V (visited), the arrow to the parent. BFS keeps no depth in its pseudo code.
+    // What the board cells can show (right click on a cell): the depth (BFS: its level in the
+    // search tree), F / V (in the frontier / visited), the arrow to the parent.
     const CELL_INFO = {
-        astar: { depth: true, f: false, v: false, parent: true },
-        bfs: { f: false, v: false, parent: false },
+        astar: { depth: true, fv: false, parent: true },
+        bfs: { depth: false, fv: false, parent: false },
     };
-    const cellInfo = () => ({ ...CELL_INFO[viewOptions.algo], ...(viewOptions.cellInfo || {})[viewOptions.algo] });
+    function cellInfo() {
+        const info = { ...CELL_INFO[viewOptions.algo] };
+        const stored = (viewOptions.cellInfo || {})[viewOptions.algo] || {};
+        for (const k of Object.keys(info)) if (k in stored) info[k] = !!stored[k];
+        if (!('fv' in stored) && (stored.f || stored.v)) info.fv = true;   // F and V were two items
+        return info;
+    }
     function setCellInfo(key) {
         const info = cellInfo();
         const keys = Object.keys(CELL_INFO[viewOptions.algo]);
@@ -1066,13 +1072,16 @@
             ctx.closePath();
         };
 
+        // where each node is drawn: on its way to its place while the tree rearranges
+        const shown = treeMotion(snapshot, packed.pos.keys(), xy);
+
         // edges
         ctx.lineCap = 'round';
         for (const [p, kids] of children) {
             if (!packed.pos.has(p)) continue;
-            const [px, py] = xy(p);
+            const [px, py] = shown(p);
             for (const k of kids) {
-                const [kx, ky] = xy(k);
+                const [kx, ky] = shown(k);
                 const path = snapshot.onPath[p] && snapshot.onPath[k];
                 ctx.strokeStyle = path ? NODE_COLORS[FLAG_PATH] : 'rgba(255, 255, 255, 0.55)';
                 ctx.lineWidth = path ? Math.max(3, radius * 0.3) : Math.max(1.5, radius * 0.12);
@@ -1087,7 +1096,13 @@
         const size = Math.round(radius * 0.66);
         for (const i of packed.pos.keys()) {
             const row = Math.floor(i / WIDTH), col = i % WIDTH;
-            const [x, y] = xy(i);
+            const [x, y, grow] = shown(i);
+            ctx.save();
+            if (grow < 1) {   // a new child, growing out of its parent
+                ctx.translate(x, y);
+                ctx.scale(grow, grow);
+                ctx.translate(-x, -y);
+            }
             const b = nodeBox(i, x, y);
             const flag = snapshot.flags[i];
             nodePath(b);
@@ -1106,9 +1121,62 @@
             } else if (size >= 12) {   // smaller nodes: the cell shows on hover
                 panelText(pairLabel(row, col), x, y + 1, size, ink, 'bold', 'center');
             }
-            const hit = { x: Math.min(b.x, x - 8), y: Math.min(b.y, y - 8), w: Math.max(b.w, 16), h: Math.max(b.h, 16) };
+            ctx.restore();
+            const [hx, hy] = xy(i);   // hovered where it ends up
+            const hb = nodeBox(i, hx, hy);
+            const hit = { x: Math.min(hb.x, hx - 8), y: Math.min(hb.y, hy - 8), w: Math.max(hb.w, 16), h: Math.max(hb.h, 16) };
             hitboxes.push({ ...hit, row, col, tree: true });
         }
+    }
+
+    // The tree moves instead of jumping: when its layout changes (children added or taken
+    // away, another parent, another layout), every node glides from where it is drawn to its
+    // new place and a new node grows out of its parent (or the nearest ancestor drawn).
+    let treeLast = null;   // { key, to: Map(i → [x, y]) }: the layout last drawn
+    let treeAnim = null;   // { from: Map(i → [x, y, grow]), to, start, dur }
+
+    function treeMotion(snapshot, nodes, xy) {
+        const key = `${replayId}-${myId}-${viewOptions.algo}-${state.turn}-${state.run}`;
+        const now = performance.now();
+        const to = new Map();
+        for (const i of nodes) to.set(i, xy(i));
+        if (treeAnim && now >= treeAnim.start + treeAnim.dur) treeAnim = null;
+        // where node i is drawn at this moment (null: not drawn)
+        const current = (i) => {
+            if (treeAnim && treeAnim.to.has(i)) {
+                const [fx, fy, fg] = treeAnim.from.get(i);
+                const [tx, ty] = treeAnim.to.get(i);
+                const e = easeInOut(Math.max(0, (now - treeAnim.start) / treeAnim.dur));
+                return [fx + (tx - fx) * e, fy + (ty - fy) * e, fg + (1 - fg) * e];
+            }
+            if (!treeAnim && treeLast && treeLast.to.has(i)) return [...treeLast.to.get(i), 1];
+            return null;
+        };
+        const moved = !treeLast || treeLast.to.size !== to.size ||
+            [...to].some(([i, [x, y]]) => {
+                const old = treeLast.to.get(i);
+                return !old || Math.abs(old[0] - x) > 0.5 || Math.abs(old[1] - y) > 0.5;
+            });
+        if (treeLast && treeLast.key === key && moved) {
+            const from = new Map();
+            for (const i of to.keys()) {
+                let at = current(i);
+                if (!at) {   // new: out of the nearest ancestor drawn
+                    let a = snapshot.parent[i];
+                    while (a >= 0 && !current(a) && !from.has(a)) a = snapshot.parent[a];
+                    const p = a >= 0 ? current(a) || from.get(a) : null;
+                    at = p ? [p[0], p[1], 0] : [...to.get(i), 0];
+                }
+                from.set(i, at);
+            }
+            const dur = playback.mode ? Math.min(FLY_MS, 700 / speed()) : FLY_MS;
+            treeAnim = { from, to, start: now, dur };
+        } else if (treeLast && treeLast.key !== key) {
+            treeAnim = null;
+        }
+        treeLast = { key, to };
+        if (treeAnim && !flyFrame) flyFrame = requestAnimationFrame(() => { flyFrame = 0; render(); });
+        return (i) => current(i) || [...to.get(i), 1];
     }
 
     // The tree's branch from the source to cell i (parent pointers), source first; the
@@ -1522,7 +1590,7 @@
     // middle as the depths always were; more of them are smaller, on up to two lines.
     function drawCellInfo(snapshot) {
         const info = cellInfo();
-        const chosen = ['depth', 'f', 'v'].filter((k) => info[k]).length;
+        const chosen = ['depth', 'fv'].filter((k) => info[k]).length;
         if (!chosen) return;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1531,8 +1599,8 @@
                 const i = row * WIDTH + col;
                 const items = [];
                 if (info.depth && snapshot.depth[i] >= 0) items.push(String(snapshot.depth[i]));
-                if (info.f && snapshot.inFrontier[i]) items.push('F');
-                if (info.v && snapshot.visited[i]) items.push('V');
+                if (info.fv && snapshot.inFrontier[i]) items.push('F');
+                if (info.fv && snapshot.visited[i]) items.push('V');
                 if (!items.length) continue;
                 // one line while it stays clear of the parent arrows, else the depth over F V
                 let size = ts(chosen === 1 ? 44 : 30);
@@ -1540,7 +1608,7 @@
                 ctx.font = `bold ${size}px ${FONT}`;
                 if (items.length > 1 && ctx.measureText(lines[0]).width > CELL * 0.56) {
                     size = ts(26);
-                    lines = info.depth && snapshot.depth[i] >= 0 ? [items[0], items.slice(1).join(' ')] : items;
+                    lines = info.depth && snapshot.depth[i] >= 0 ? [items[0], items.slice(1).join(' ')] : [items.join(' ')];
                 }
                 const lineH = size * 1.05;
                 lines.forEach((text, k) => {
