@@ -1626,7 +1626,7 @@
                     ctx.textAlign = 'right';
                     ctx.textBaseline = 'alphabetic';
                     const h = Math.abs(row - target.row) + Math.abs(col - target.col);
-                    outlinedText(String(h), cellX(col) + CELL - 13, cellY(row) + CELL - 12,   // inside the outlines
+                    outlinedText(String(h), cellX(col) + CELL - 11, cellY(row) + CELL - 12,   // inside the outlines
                         `bold ${ts(21)}px ${FONT}`, H_COLOR, '#000000', ts(4));
                 }
                 ctx.textAlign = 'center';
