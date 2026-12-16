@@ -174,6 +174,8 @@ uses the whole width of the panel. The browser remembers these choices.
 * Keyboard (`W` `A` `S` `D` work like the arrows): `←`/`→` previous / next A* iteration,
   `↑`/`↓` next / previous A* search,
   `Shift+W` next turn (`Shift+S` or `PageUp` previous turn, `PageDown` next turn),
+  `Space` play / pause from the current state iteration by iteration, on through the
+  searches and the turns (the iteration ▶ of the Steps window; any step key pauses it),
   `` ` `` Steps window, `Ctrl+S` save the current state, `Ctrl+C` copy the view as an image (like *Save PNG*, with the drawings; to paste into slides), `M` menu, `Esc` closes them, `T` / `F` / `I` / `O` show or hide the search
   tree / the frontier / the cell indices / the rewards (power-ups), `L` switches the tree layout, `+` / `-` larger /
   smaller text (also `Ctrl` + mouse wheel; `0` back to 100 %), `Ctrl+D` search tree /

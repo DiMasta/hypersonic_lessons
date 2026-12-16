@@ -2213,6 +2213,9 @@
             if (ek === '+' || ek === '=') { changeTextScale(0.1); return; }
             if (ek === '-' || ek === '_') { changeTextScale(-0.1); return; }
             if (ek === '0') { changeTextScale(0); return; }
+            // Space: play / pause everything from here on, iteration by iteration (the
+            // iteration ▶ of the Steps window), through the searches and the turns
+            if (ek === ' ') { e.preventDefault(); togglePlay('iter'); return; }
             if (ek === '`') { toggleSteps(); return; }
             if (ek === 't' || ek === 'T') { setViewOption('tree', !viewOptions.tree); return; }
             if ('fFqQ'.includes(ek)) { toggleFrontier(); return; }
