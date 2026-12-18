@@ -30,8 +30,8 @@ The board on the right:
   the search tree and the frontier name cells by their index (the frontier adds the cell
   as a small subscript), and every tree node is labelled whatever the size of the tree.
 * Cells the bot marks as hit by an enemy bomb (`ENEMY_BOMB_TARGET`, `&`) show a
-  semi-transparent explosion (a blast stops at a box or a wall; the lesson bot ignores
-  the rewards, which in the game stop a blast too). Each bomb has a badge with the turns left before it
+  semi-transparent explosion (a blast stops at a box or a wall, and at a reward on the
+  floor, which it still hits). Each bomb has a badge with the turns left before it
   explodes (its timer), outlined in its owner's colour.
 
 The panel on the left (drawn on the canvas, so it is part of the saved PNG):
@@ -329,11 +329,13 @@ so browsers do not keep using cached copies from GitHub Pages.
 ## Lesson bots
 
 * `bots/wood1/main.cpp` – the C++ bot for the A* lesson (Wood league 1). Each turn it
-  marks the cells hit by enemy bombs, picks the empty cell with the most boxes in range
-  (ties broken by the shortest A* path) and moves there, then bombs on arrival. The A*
+  marks the cells hit by enemy bombs (once all entities are read, so a reward on the floor
+  stops a blast after the reward's cell whatever the input order), picks the empty cell
+  with the most boxes in range (a reward between the cell and a box blocks that box;
+  ties broken by the shortest A* path) and moves there, then bombs on arrival. The A*
   updates a frontier cell when it finds a shorter path to it (a new copy is pushed to
   the frontier – a priority queue – and outdated copies are skipped when popped). Among
   entries with the same priority the one pushed first is popped first: each
   `FrontierElement` carries a push counter (`order`) that `operator<` compares on a tie.
-  Build with `g++ -std=c++20 -O2 bots/wood1/main.cpp`; define `REDIRECT_INPUT` to read
+  Build with `g++ -std=c++17 -O2 bots/wood1/main.cpp`; define `REDIRECT_INPUT` to read
   `input.txt` and write `output.txt` instead of stdin/stdout.

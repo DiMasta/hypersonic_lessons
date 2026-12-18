@@ -1958,7 +1958,7 @@
         // a tree node hovered: its branch from the source shown as the path
         if (snapshot && hover && hover.fromTree && !codeMode()) snapshot = withBranchAsPath(snapshot, hover);
 
-        const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange) : [];
+        const targetBoxes = run ? HSCore.boxesInRangeCells(info.chars, run.target.row, run.target.col, info.playerRange, info.items) : [];
         drawBoard(turn, info, snapshot, view.target, targetBoxes);
         trackPushes(snapshot);
         hitboxes = [];
@@ -2385,7 +2385,7 @@
     function boxesInRange(row, col) {
         const info = turnInfo(state.turn);
         if (!info.player || info.chars[row][col] !== '.') return '–';
-        return HSCore.countBoxesInRange(info.chars, row, col, info.playerRange);
+        return HSCore.countBoxesInRange(info.chars, row, col, info.playerRange, info.items);
     }
 
     function updateTooltip() {

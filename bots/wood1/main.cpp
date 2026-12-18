@@ -14,6 +14,7 @@ constexpr int WIDTH = 13;
 constexpr int DIRS_COUNT = 4;
 constexpr int PLAYER_TYPE = 0;
 constexpr int BOMB_TYPE = 1;
+constexpr int ITEM_TYPE = 2;
 
 constexpr char EMPTY = '.';
 constexpr char WALL = 'X';
@@ -66,7 +67,9 @@ struct Cell {
     Pos parent;
     Pos child;
     int depth = -1;
+    int bombRange = -1;
     char cellChar;
+    bool item = false;
     bool FLAG_ASTAR_VISITED = false;
     bool FLAG_ASTAR_IN_FRONTIER = false;
     bool FLAG_ASTAR_ON_SHORTEST_PATH = false;
@@ -266,36 +269,44 @@ int main() {
                 playerRange = param2;
             }
             else if (BOMB_TYPE == entity_type && my_id != owner) {
-                int enemyBombRange = param2;
                 board[y][x].cellChar = ENEMY_BOMB_TARGET;
-                for (int dirIdx = 0; dirIdx < DIRS_COUNT; ++dirIdx) {
-                    Pos dirPos(y, x);
-                    for (int rangeIdx = 0; rangeIdx < enemyBombRange - 1; ++rangeIdx) {
-                        dirPos += DIR_CHANGE[dirIdx];
-                        if (!dirPos.isValid()) {
-                            break;
-                        }
-
-                        char& cellChar = board[dirPos.rowIdx][dirPos.colIdx].cellChar;
-                        if (EMPTY_BOX == cellChar || BOMB_BOX == cellChar || RANGE_BOX == cellChar || WALL == cellChar) {
-                            break;
-                        }
-
-                        cellChar = ENEMY_BOMB_TARGET;
-                    }
-                }
+                board[y][x].bombRange = param2;
             }
-
-            if (BOMB_TYPE == entity_type) {
+            else if (BOMB_TYPE == entity_type) {
                 board[y][x].cellChar = BOMB;
+            }
+            else if (ITEM_TYPE == entity_type) {
+                board[y][x].item = true;
             }
         }
 
         for (int rowIdx = 0; rowIdx < HEIGHT; ++rowIdx) {
             for (int colIdx = 0; colIdx < WIDTH; ++colIdx) {
-                cerr << board[rowIdx][colIdx].cellChar;
+                for (int dirIdx = 0; dirIdx < DIRS_COUNT; ++dirIdx) {
+                    if (board[rowIdx][colIdx].cellChar == ENEMY_BOMB_TARGET) {
+                        int enemyBombRange = board[rowIdx][colIdx].bombRange;
+                        Pos dirPos{ rowIdx, colIdx };
+                        for (int rangeIdx = 0; rangeIdx < enemyBombRange - 1; ++rangeIdx) {
+                            dirPos += DIR_CHANGE[dirIdx];
+                            if (!dirPos.isValid()) {
+                                break;
+                            }
+
+                            char& cellChar = board[dirPos.rowIdx][dirPos.colIdx].cellChar;
+                            if (EMPTY_BOX == cellChar || BOMB_BOX == cellChar || RANGE_BOX == cellChar || WALL == cellChar) {
+                                break;
+                            }
+
+                            cellChar = ENEMY_BOMB_TARGET;
+
+                            // After marking a cell with item as affected by enemy bomb, cut the propagation
+                            if (board[dirPos.rowIdx][dirPos.colIdx].item) {
+                                break;
+                            }
+                        }
+                    }
+                }
             }
-            cerr << endl;
         }
 
         Pos target;
@@ -321,7 +332,7 @@ int main() {
                                 ++boxesInRange;
                                 break;
                             }
-                            else if (WALL == checkCellChar) {
+                            else if (WALL == checkCellChar || board[dirPos.rowIdx][dirPos.colIdx].item) {
                                 break;
                             }
                         }

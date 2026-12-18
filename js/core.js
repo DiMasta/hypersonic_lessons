@@ -8,6 +8,7 @@
     const WIDTH = 13;
     const PLAYER_TYPE = 0;
     const BOMB_TYPE = 1;
+    const ITEM_TYPE = 2;
 
     const EMPTY = '.';
     const WALL = 'X';
@@ -80,6 +81,8 @@
     // ---- Board built exactly like main() does from one turn's input ----
     function buildTurn(turn, myId) {
         const chars = turn.grid.map((row) => row.split(''));
+        const bombRange = chars.map((row) => row.map(() => -1));
+        const items = chars.map((row) => row.map(() => false));
         let player = null;
         let playerRange = -1;
 
@@ -88,24 +91,35 @@
                 player = { row: y, col: x };
                 playerRange = param2;
             } else if (type === BOMB_TYPE && owner !== myId) {
-                const enemyBombRange = param2;
                 chars[y][x] = ENEMY_BOMB_TARGET;
+                bombRange[y][x] = param2;
+            } else if (type === BOMB_TYPE) {
+                chars[y][x] = BOMB;
+            } else if (type === ITEM_TYPE) {
+                items[y][x] = true;
+            }
+        }
+
+        // The enemy blasts, marked once every entity is read: a blast stops at a box or a
+        // wall, and after the first item it marks (the item is destroyed, the blast ends).
+        for (let row = 0; row < HEIGHT; ++row) {
+            for (let col = 0; col < WIDTH; ++col) {
+                if (chars[row][col] !== ENEMY_BOMB_TARGET) continue;
+                const enemyBombRange = bombRange[row][col];
                 for (const [dr, dc] of DIR_CHANGE) {
-                    let r = y, c = x;
+                    let r = row, c = col;
                     for (let i = 0; i < enemyBombRange - 1; ++i) {
                         r += dr; c += dc;
                         if (!isValid(r, c)) break;
                         const ch = chars[r][c];
                         if (isBox(ch) || ch === WALL) break;
                         chars[r][c] = ENEMY_BOMB_TARGET;
+                        if (items[r][c]) break;
                     }
                 }
             }
-            if (type === BOMB_TYPE) {
-                chars[y][x] = BOMB;
-            }
         }
-        return { chars, player, playerRange };
+        return { chars, items, player, playerRange };
     }
 
     const walkable = (ch) =>
@@ -599,7 +613,7 @@
     }
 
     /** The boxes a bomb placed on (r, c) would hit, found like main() does (the first one per direction). */
-    function boxesInRangeCells(chars, r, c, playerRange) {
+    function boxesInRangeCells(chars, r, c, playerRange, items) {
         const boxes = [];
         for (const [dr, dc] of DIR_CHANGE) {
             let rr = r, cc = c;
@@ -608,15 +622,15 @@
                 if (!isValid(rr, cc)) break;
                 const ch = chars[rr][cc];
                 if (isBox(ch)) { boxes.push({ row: rr, col: cc }); break; }
-                else if (ch === WALL) break;
+                else if (ch === WALL || (items && items[rr][cc])) break;
             }
         }
         return boxes;
     }
 
     /** Boxes a bomb placed on (r, c) would hit, counted like main() does (one per direction). */
-    function countBoxesInRange(chars, r, c, playerRange) {
-        return boxesInRangeCells(chars, r, c, playerRange).length;
+    function countBoxesInRange(chars, r, c, playerRange, items) {
+        return boxesInRangeCells(chars, r, c, playerRange, items).length;
     }
 
     /**
@@ -625,7 +639,7 @@
      */
     function analyzeTurn(turn, myId) {
         const built = buildTurn(turn, myId);
-        const { chars, player, playerRange } = built;
+        const { chars, items, player, playerRange } = built;
         const runs = [];
         if (!player) return { ...built, runs };
 
@@ -634,7 +648,7 @@
         for (let r = 0; r < HEIGHT; ++r) {
             for (let c = 0; c < WIDTH; ++c) {
                 if (chars[r][c] !== EMPTY) continue;
-                const boxesInRange = countBoxesInRange(chars, r, c, playerRange);
+                const boxesInRange = countBoxesInRange(chars, r, c, playerRange, items);
 
                 if (boxesInRange >= best.boxes) {
                     const target = { row: r, col: c };
